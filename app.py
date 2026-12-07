@@ -30,8 +30,6 @@ def before():
     g.user=db().execute('SELECT * FROM usuarios WHERE id=? AND activo=1',(session.get('uid'),)).fetchone()
     if 'csrf' not in session: session['csrf']=secrets.token_hex(24)
     if request.method=='POST' and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
-@app.context_processor
-def context(): return dict(me=g.user,csrf=session.get('csrf'),fields=FIELDS,states=STATES,platforms=PLATFORMS,roles=ROLES)
 def guard(*roles):
     def dec(fn):
         @wraps(fn)
@@ -65,12 +63,19 @@ def records():
     result=[]
     for r in db().execute('SELECT f.*, EXISTS(SELECT 1 FROM certificados_archivo c WHERE c.firma_id=f.id) AS tiene_pdf FROM firmas f WHERE archivado=0 ORDER BY fin,id'):
         x=dict(r); x['dias']=(date.fromisoformat(x['fin'])-date.today()).days if x['fin'] else None
-        d=x['dias']; x['vigencia']='No aplica' if x['estado']!='Activa' else 'Sin fecha' if d is None else 'Vencida' if d<0 else 'Crítica' if d<=7 else 'Por vencer' if d<=60 else 'Vigente'; result.append(x)
+        d=x['dias']; x['vigencia']='No aplica' if x['estado']!='Activa' else 'Sin fecha' if d is None else 'Vencida' if d<0 else 'Crítica' if d<=7 else 'Próxima' if d<=30 else 'Por vencer' if d<=60 else 'Vigente'; result.append(x)
     return result
+NIVEL_ALERTA=('Vencida','Crítica','Próxima','Por vencer')
+def alertas(): return [r for r in records() if r['vigencia'] in NIVEL_ALERTA]
+@app.context_processor
+def context():
+    al=alertas() if g.user else []
+    return dict(me=g.user,csrf=session.get('csrf'),fields=FIELDS,states=STATES,platforms=PLATFORMS,roles=ROLES,alertas=al,criticas=sum(r['vigencia'] in ('Vencida','Crítica') for r in al))
 @app.route('/')
 @guard()
 def home():
-    rs=records(); stats=[('Registradas',len(rs)),('Activas',sum(r['estado']=='Activa' for r in rs)),('Por vencer',sum(r['vigencia'] in ('Crítica','Por vencer') for r in rs)),('Vencidas',sum(r['vigencia']=='Vencida' for r in rs))]; return render_template('home.html',stats=stats,rows=[r for r in rs if r['vigencia'] in ('Vencida','Crítica','Por vencer')])
+    rs=records(); stats=[('Vencidas',sum(r['vigencia']=='Vencida' for r in rs)),('Críticas · 7 días',sum(r['vigencia']=='Crítica' for r in rs)),('Próximas · 30 días',sum(r['vigencia']=='Próxima' for r in rs)),('Por vencer · 60 días',sum(r['vigencia']=='Por vencer' for r in rs))]
+    return render_template('home.html',stats=stats,rows=[r for r in rs if r['vigencia'] in NIVEL_ALERTA])
 @app.route('/firmas')
 @guard()
 def firmas():

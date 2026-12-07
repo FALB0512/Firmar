@@ -32,6 +32,11 @@ td{font-size:13px}
 .Vigente{background:#F3F4F6;color:var(--oscuro)}
 .Vencida,.Crítica{background:var(--rojo);color:#fff}
 .pill.Por{background:var(--rosa);color:var(--rojo)}
+.Próxima{background:#FCA5A5;color:#7F1D1D}
+.badge{display:inline-block;background:var(--rojo2);color:#fff;border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--rosa);color:var(--rojo);padding:12px 16px;border-radius:9px;margin-bottom:18px;border-left:5px solid var(--rojo2)}
+.banner.critico{background:var(--rojo);color:#fff;border-left-color:var(--oscuro)}
+.banner a{color:inherit;text-decoration:underline;white-space:nowrap}
 .empty{text-align:center;color:var(--gris);padding:35px}
 a{color:var(--rojo);text-decoration:none}
 button,.btn{display:inline-block;border:0;border-radius:8px;background:var(--rojo);color:#fff;padding:12px 17px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;white-space:nowrap}
