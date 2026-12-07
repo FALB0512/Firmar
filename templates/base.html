@@ -1,4 +1,4 @@
-{% from '_iconos.html' import icono %}<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>firmar</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
+{% from '_iconos.html' import icono %}<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="{{url_for('static',filename='img/favicon.png')}}"><title>Firmar</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
 {% if me %}
 <aside>
   <div class="logo-card"><img class="ico" src="{{url_for('static',filename='img/firmar-icono.png')}}" alt=""><img class="txt" src="{{url_for('static',filename='img/firmar-texto.png')}}" alt="firmar"></div>
