@@ -75,7 +75,7 @@ def context():
 @guard()
 def home():
     rs=records(); stats=[('Vencidas',sum(r['vigencia']=='Vencida' for r in rs)),('Críticas · 7 días',sum(r['vigencia']=='Crítica' for r in rs)),('Próximas · 30 días',sum(r['vigencia']=='Próxima' for r in rs)),('Por vencer · 60 días',sum(r['vigencia']=='Por vencer' for r in rs))]
-    return render_template('home.html',stats=stats,rows=[r for r in rs if r['vigencia'] in NIVEL_ALERTA])
+    return render_template('home.html',stats=stats,total=len(rs),rows=[r for r in rs if r['vigencia'] in NIVEL_ALERTA])
 @app.route('/firmas')
 @guard()
 def firmas():

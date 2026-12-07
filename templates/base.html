@@ -1,1 +1,31 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FIRMACONTROL MHC</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>{% if me %}<aside><div class="brand"><span class="logo">F</span><div>FIRMACONTROL<small>MHC · GESTIÓN DOCUMENTAL</small></div></div><div class="navlabel">ESPACIO DE TRABAJO</div><nav><a href="{{url_for('home')}}">◈ &nbsp; Panel general{% if alertas %} <span class="badge">{{alertas|length}}</span>{% endif %}</a><a href="{{url_for('firmas')}}">▤ &nbsp; Certificados</a><a href="{{url_for('edit')}}">＋ &nbsp; Nueva radicación</a>{% if me.rol=='Auditor' %}<a href="{{url_for('users')}}">♙ &nbsp; Usuarios</a><a href="{{url_for('history')}}">◷ &nbsp; Auditoría</a>{% endif %}</nav><div class="account"><strong>{{me.login}}</strong><small>{{me.rol}}</small><a class="cuenta" href="{{url_for('password')}}">Cambiar contraseña</a><form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button class="quiet">Cerrar sesión</button></form></div></aside>{% endif %}<main class="{{'workspace' if me else 'auth'}}">{% if alertas %}<div class="banner{{' critico' if criticas}}"><strong>{% if criticas %}⚠ {{criticas}} certificado(s) vencido(s) o con 7 días o menos.{% else %}{{alertas|length}} certificado(s) vencen en los próximos 60 días.{% endif %}</strong><a href="{{url_for('home')}}">Ver panel de alertas</a></div>{% endif %}{% for cat,msg in get_flashed_messages(with_categories=true) %}<div class="flash {{cat}}">{{msg}}</div>{% endfor %}{% block content %}{% endblock %}</main></body></html>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FIRMACONTROL MHC</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
+{% if me %}
+<aside>
+  <div class="logo-card"><span class="logo">F</span><div><strong>FIRMACONTROL</strong><small>MHC · GESTIÓN DOCUMENTAL</small></div></div>
+  <nav>
+    <a class="{{'on' if request.endpoint=='home'}}" href="{{url_for('home')}}">◈ Inicio{% if alertas %}<span class="badge">{{alertas|length}}</span>{% endif %}</a>
+    <a class="{{'on' if request.endpoint in ('firmas','ver_pdf')}}" href="{{url_for('firmas')}}">▤ Certificados</a>
+    <a class="{{'on' if request.endpoint=='edit' and not id}}" href="{{url_for('edit')}}">＋ Nueva radicación</a>
+    {% if me.rol=='Auditor' %}
+    <div class="navlabel">ADMINISTRACIÓN</div>
+    <a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">♙ Usuarios</a>
+    <a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">◷ Auditoría</a>
+    {% endif %}
+  </nav>
+</aside>
+<div class="shell">
+  <header class="topbar">
+    <div class="who"><strong>{{me.login}}</strong><small>{{me.rol}}</small></div>
+    <a class="btn secondary" href="{{url_for('password')}}">Cambiar contraseña</a>
+    <form method="post" action="{{url_for('logout')}}"><input type="hidden" name="csrf" value="{{csrf}}"><button>Cerrar sesión</button></form>
+  </header>
+  <main class="workspace">
+{% else %}
+  <main class="auth">
+{% endif %}
+{% if alertas %}<div class="banner{{' critico' if criticas}}"><strong>{% if criticas %}⚠ {{criticas}} certificado(s) vencido(s) o con 7 días o menos.{% else %}{{alertas|length}} certificado(s) vencen en los próximos 60 días.{% endif %}</strong><a href="{{url_for('home')}}">Ver panel de alertas</a></div>{% endif %}
+{% for cat,msg in get_flashed_messages(with_categories=true) %}<div class="flash {{cat}}">{{msg}}</div>{% endfor %}
+{% block content %}{% endblock %}
+  </main>
+{% if me %}</div>{% endif %}
+</body></html>
