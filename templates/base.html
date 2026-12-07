@@ -9,6 +9,7 @@
     {% if me.rol=='Auditor' %}
     <div class="navlabel">ADMINISTRACIÓN</div>
     <a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">♙ Usuarios</a>
+    <a class="{{'on' if request.endpoint=='archivados'}}" href="{{url_for('archivados')}}">▢ Archivados</a>
     <a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">◷ Auditoría</a>
     {% endif %}
   </nav>

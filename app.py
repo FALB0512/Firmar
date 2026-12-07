@@ -140,6 +140,17 @@ def delete(id):
 @app.post('/firmas/<int:id>/archivar')
 @guard('Auditor')
 def archive(id): db().execute('UPDATE firmas SET archivado=1 WHERE id=?',(id,)); audit('Archivo',f'Registro {id}'); return redirect(url_for('firmas'))
+@app.route('/archivados')
+@guard('Auditor')
+def archivados():
+    rows=db().execute('SELECT f.*, EXISTS(SELECT 1 FROM certificados_archivo c WHERE c.firma_id=f.id) AS tiene_pdf FROM firmas f WHERE archivado=1 ORDER BY f.id DESC').fetchall()
+    return render_template('archivados.html',rows=rows)
+@app.post('/firmas/<int:id>/restaurar')
+@guard('Auditor')
+def restore(id):
+    if not db().execute('SELECT 1 FROM firmas WHERE id=? AND archivado=1',(id,)).fetchone(): abort(404)
+    db().execute('UPDATE firmas SET archivado=0 WHERE id=?',(id,)); audit('Restauración',f'Registro {id}'); flash('Registro restaurado.')
+    return redirect(url_for('archivados'))
 @app.route('/exportar')
 @guard('Auditor','Administrador')
 def export():
