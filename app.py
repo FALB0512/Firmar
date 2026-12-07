@@ -1,16 +1,17 @@
 import os, sqlite3, secrets, csv, io
 from datetime import date, datetime
 from functools import wraps
-from flask import Flask, render_template, request, redirect, url_for, session, flash, abort, g, Response
+from flask import Flask, render_template, request, redirect, url_for, session, flash, abort, g, Response, send_from_directory
 from werkzeug.security import generate_password_hash, check_password_hash
 app=Flask(__name__)
 ROOT=os.path.dirname(os.path.abspath(__file__))
 DATA=os.path.join(ROOT,'instance'); os.makedirs(DATA,exist_ok=True)
+CERT_DIR=os.path.join(DATA,'certificados')
 keyfile=os.path.join(DATA,'secret.key')
 if not os.path.exists(keyfile):
     with open(keyfile,'w') as f: f.write(secrets.token_hex(32))
 with open(keyfile) as f: app.secret_key=f.read().strip()
-app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax')
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',MAX_CONTENT_LENGTH=10*1024*1024)
 FIELDS=[('usuario','Usuario'),('cargo','Cargo'),('centro','Centro de trabajo'),('tipo','Tipo de firma'),('cedula','Cédula'),('inicio','Fecha de inicio'),('fin','Fecha final'),('estado','Estado'),('solicitud','No. de solicitud'),('revocacion','Código de revocación'),('plataforma','Plataforma de instalación')]
 STATES=['Activa','En proceso','Revocada']; PLATFORMS=['N/A','Sinco/Bitácora']; ROLES=['Auditor','Administrador','Radicador']
 def db():
@@ -21,7 +22,7 @@ def db():
 def close(e):
     if 'db' in g: g.db.close()
 def init():
-    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT);'''); db().commit()
+    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT); CREATE TABLE IF NOT EXISTS certificados_archivo(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, anio INTEGER, inicio TEXT, fin TEXT, archivo TEXT NOT NULL, fecha_carga TEXT, actor TEXT);'''); db().commit()
 def audit(action, detail):
     db().execute('INSERT INTO historial(fecha,actor,accion,detalle) VALUES(?,?,?,?)',(datetime.now().isoformat(timespec='seconds'),g.user['login'] if g.user else 'Sistema',action,detail)); db().commit()
 @app.before_request
@@ -62,7 +63,7 @@ def login():
 def logout(): session.clear(); return redirect(url_for('login'))
 def records():
     result=[]
-    for r in db().execute('SELECT * FROM firmas WHERE archivado=0 ORDER BY fin,id'):
+    for r in db().execute('SELECT f.*, EXISTS(SELECT 1 FROM certificados_archivo c WHERE c.firma_id=f.id) AS tiene_pdf FROM firmas f WHERE archivado=0 ORDER BY fin,id'):
         x=dict(r); x['dias']=(date.fromisoformat(x['fin'])-date.today()).days if x['fin'] else None
         d=x['dias']; x['vigencia']='No aplica' if x['estado']!='Activa' else 'Sin fecha' if d is None else 'Vencida' if d<0 else 'Crítica' if d<=7 else 'Por vencer' if d<=60 else 'Vigente'; result.append(x)
     return result
@@ -92,14 +93,45 @@ def edit(id=None):
             if r['estado']=='Activa' and not(a and b): errors.append('Una firma activa requiere ambas fechas.')
         except ValueError: errors.append('Fecha inválida.')
         if r['estado']=='Revocada' and not r['revocacion']: errors.append('Ingrese el código de revocación.')
+        pdf=request.files.get('pdf'); has_pdf=bool(pdf and pdf.filename)
+        if has_pdf and not es_pdf(pdf): errors.append('El certificado debe ser un archivo PDF válido.')
+        if not id and not has_pdf: errors.append('Adjunte el certificado en PDF.')
         if errors:
             for e in errors: flash(e,'error')
         else:
-            keys=[k for k,_ in FIELDS]; vals=[r[k] for k in keys]
+            keys=[k for k,_ in FIELDS]; vals=[r[k] for k in keys]; fid=id
             if id: db().execute('UPDATE firmas SET '+','.join(k+'=?' for k in keys)+' WHERE id=?',vals+[id]); detail='Registro '+str(id)+': '+', '.join(k for k in keys if old.get(k)!=r[k])
-            else: cur=db().execute('INSERT INTO firmas('+','.join(keys)+') VALUES('+','.join('?' for k in keys)+')',vals); detail='Registro '+str(cur.lastrowid)
+            else: cur=db().execute('INSERT INTO firmas('+','.join(keys)+') VALUES('+','.join('?' for k in keys)+')',vals); fid=cur.lastrowid; detail='Registro '+str(fid)
+            if has_pdf: guardar_version(fid,pdf,r); detail+=' + nueva versión PDF'
             audit('Edición' if id else 'Radicación',detail); flash('Registro guardado.'); return redirect(url_for('firmas'))
-    return render_template('edit.html',r=r,id=id)
+    versiones=db().execute('SELECT * FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC',(id,)).fetchall() if id else []
+    return render_template('edit.html',r=r,id=id,versiones=versiones)
+def es_pdf(f):
+    ok=f.filename.lower().endswith('.pdf') and f.stream.read(5)==b'%PDF-'; f.stream.seek(0); return ok
+def guardar_version(fid,pdf,r):
+    nombre=secrets.token_hex(16)+'.pdf'; os.makedirs(CERT_DIR,exist_ok=True); pdf.save(os.path.join(CERT_DIR,nombre))
+    anio=int(r['inicio'][:4]) if r['inicio'] else date.today().year
+    db().execute('INSERT INTO certificados_archivo(firma_id,anio,inicio,fin,archivo,fecha_carga,actor) VALUES(?,?,?,?,?,?,?)',(fid,anio,r['inicio'],r['fin'],nombre,datetime.now().isoformat(timespec='seconds'),g.user['login']))
+@app.route('/firmas/<int:id>/pdf')
+@app.route('/archivos/<int:vid>')
+@guard()
+def ver_pdf(id=None,vid=None):
+    if vid: v=db().execute('SELECT archivo FROM certificados_archivo WHERE id=?',(vid,)).fetchone()
+    else: v=db().execute('SELECT archivo FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC LIMIT 1',(id,)).fetchone()
+    if not v: abort(404)
+    return send_from_directory(CERT_DIR,v['archivo'],mimetype='application/pdf')
+@app.post('/firmas/<int:id>/eliminar')
+@guard('Auditor')
+def delete(id):
+    f=db().execute('SELECT usuario FROM firmas WHERE id=?',(id,)).fetchone()
+    if not f: abort(404)
+    archivos=[v['archivo'] for v in db().execute('SELECT archivo FROM certificados_archivo WHERE firma_id=?',(id,))]
+    db().execute('DELETE FROM certificados_archivo WHERE firma_id=?',(id,)); db().execute('DELETE FROM firmas WHERE id=?',(id,)); db().commit()
+    for a in archivos:
+        try: os.remove(os.path.join(CERT_DIR,a))
+        except FileNotFoundError: pass
+    audit('Eliminación de certificado',f"Registro {id}: {f['usuario']}, {len(archivos)} versiones"); flash('Certificado eliminado.')
+    return redirect(url_for('firmas'))
 @app.post('/firmas/<int:id>/archivar')
 @guard('Auditor')
 def archive(id): db().execute('UPDATE firmas SET archivado=1 WHERE id=?',(id,)); audit('Archivo',f'Registro {id}'); return redirect(url_for('firmas'))
