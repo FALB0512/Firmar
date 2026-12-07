@@ -1,0 +1,134 @@
+import os, sqlite3, secrets, csv, io
+from datetime import date, datetime
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, session, flash, abort, g, Response
+from werkzeug.security import generate_password_hash, check_password_hash
+app=Flask(__name__)
+ROOT=os.path.dirname(os.path.abspath(__file__))
+DATA=os.path.join(ROOT,'instance'); os.makedirs(DATA,exist_ok=True)
+keyfile=os.path.join(DATA,'secret.key')
+if not os.path.exists(keyfile):
+    with open(keyfile,'w') as f: f.write(secrets.token_hex(32))
+with open(keyfile) as f: app.secret_key=f.read().strip()
+app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax')
+FIELDS=[('usuario','Usuario'),('cargo','Cargo'),('centro','Centro de trabajo'),('tipo','Tipo de firma'),('cedula','Cédula'),('inicio','Fecha de inicio'),('fin','Fecha final'),('estado','Estado'),('solicitud','No. de solicitud'),('revocacion','Código de revocación'),('plataforma','Plataforma de instalación')]
+STATES=['Activa','En proceso','Revocada']; PLATFORMS=['N/A','Sinco/Bitácora']; ROLES=['Auditor','Administrador','Radicador']
+def db():
+    if 'db' not in g:
+        g.db=sqlite3.connect(os.path.join(DATA,'firmas.db')); g.db.row_factory=sqlite3.Row
+    return g.db
+@app.teardown_appcontext
+def close(e):
+    if 'db' in g: g.db.close()
+def init():
+    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT);'''); db().commit()
+def audit(action, detail):
+    db().execute('INSERT INTO historial(fecha,actor,accion,detalle) VALUES(?,?,?,?)',(datetime.now().isoformat(timespec='seconds'),g.user['login'] if g.user else 'Sistema',action,detail)); db().commit()
+@app.before_request
+def before():
+    g.user=db().execute('SELECT * FROM usuarios WHERE id=? AND activo=1',(session.get('uid'),)).fetchone()
+    if 'csrf' not in session: session['csrf']=secrets.token_hex(24)
+    if request.method=='POST' and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
+@app.context_processor
+def context(): return dict(me=g.user,csrf=session.get('csrf'),fields=FIELDS,states=STATES,platforms=PLATFORMS,roles=ROLES)
+def guard(*roles):
+    def dec(fn):
+        @wraps(fn)
+        def wrap(*a,**k):
+            if not g.user: return redirect(url_for('login'))
+            if roles and g.user['rol'] not in roles: abort(403)
+            return fn(*a,**k)
+        return wrap
+    return dec
+@app.route('/setup',methods=['GET','POST'])
+def setup():
+    if db().execute('SELECT 1 FROM usuarios LIMIT 1').fetchone(): return redirect(url_for('login'))
+    if request.method=='POST':
+        name=request.form.get('login','').strip(); pw=request.form.get('password','')
+        if not name or len(pw)<12: flash('Usuario obligatorio y contraseña de mínimo 12 caracteres.','error')
+        else:
+            db().execute('INSERT INTO usuarios(login,password,rol) VALUES(?,?,?)',(name,generate_password_hash(pw),'Auditor')); db().commit(); return redirect(url_for('login'))
+    return render_template('login.html',setup=True)
+@app.route('/login',methods=['GET','POST'])
+def login():
+    if not db().execute('SELECT 1 FROM usuarios LIMIT 1').fetchone(): return redirect(url_for('setup'))
+    if request.method=='POST':
+        u=db().execute('SELECT * FROM usuarios WHERE login=? AND activo=1',(request.form.get('login',''),)).fetchone()
+        if u and check_password_hash(u['password'],request.form.get('password','')):
+            session.clear(); session['uid']=u['id']; g.user=u; audit('Acceso','Inicio de sesión'); return redirect(url_for('home'))
+        flash('Credenciales incorrectas.','error')
+    return render_template('login.html',setup=False)
+@app.post('/logout')
+def logout(): session.clear(); return redirect(url_for('login'))
+def records():
+    result=[]
+    for r in db().execute('SELECT * FROM firmas WHERE archivado=0 ORDER BY fin,id'):
+        x=dict(r); x['dias']=(date.fromisoformat(x['fin'])-date.today()).days if x['fin'] else None
+        d=x['dias']; x['vigencia']='No aplica' if x['estado']!='Activa' else 'Sin fecha' if d is None else 'Vencida' if d<0 else 'Crítica' if d<=7 else 'Por vencer' if d<=60 else 'Vigente'; result.append(x)
+    return result
+@app.route('/')
+@guard()
+def home():
+    rs=records(); stats=[('Registradas',len(rs)),('Activas',sum(r['estado']=='Activa' for r in rs)),('Por vencer',sum(r['vigencia'] in ('Crítica','Por vencer') for r in rs)),('Vencidas',sum(r['vigencia']=='Vencida' for r in rs))]; return render_template('home.html',stats=stats,rows=[r for r in rs if r['vigencia'] in ('Vencida','Crítica','Por vencer')])
+@app.route('/firmas')
+@guard()
+def firmas():
+    q=request.args.get('q','').lower(); estado=request.args.get('estado',''); centro=request.args.get('centro',''); rs=records(); centros=sorted({r['centro'] for r in rs if r['centro']}); rs=[r for r in rs if (not q or any(q in str(r[k]).lower() for k in ('usuario','cedula','solicitud','centro'))) and (not estado or r['estado']==estado) and (not centro or r['centro']==centro)]; return render_template('firmas.html',rows=rs,centros=centros)
+@app.route('/firmas/nueva',methods=['GET','POST'])
+@app.route('/firmas/<int:id>/editar',methods=['GET','POST'])
+@guard()
+def edit(id=None):
+    if id and g.user['rol']=='Radicador': abort(403)
+    r=dict(db().execute('SELECT * FROM firmas WHERE id=? AND archivado=0',(id,)).fetchone() or {}) if id else {}
+    if id and not r: abort(404)
+    if request.method=='POST':
+        old=r.copy(); r={k:request.form.get(k,'').strip() for k,_ in FIELDS}; errors=[]
+        if not all(r[k] for k in ('usuario','cargo','centro','tipo','cedula','estado','plataforma')): errors.append('Complete los campos obligatorios.')
+        if r['estado'] not in STATES or r['plataforma'] not in PLATFORMS: errors.append('Selección inválida.')
+        if g.user['rol']=='Radicador' and r['estado']!='En proceso': errors.append('El radicador solo puede crear solicitudes en proceso.')
+        try:
+            a=date.fromisoformat(r['inicio']) if r['inicio'] else None; b=date.fromisoformat(r['fin']) if r['fin'] else None
+            if a and b and b<a: errors.append('La fecha final no puede ser anterior a la inicial.')
+            if r['estado']=='Activa' and not(a and b): errors.append('Una firma activa requiere ambas fechas.')
+        except ValueError: errors.append('Fecha inválida.')
+        if r['estado']=='Revocada' and not r['revocacion']: errors.append('Ingrese el código de revocación.')
+        if errors:
+            for e in errors: flash(e,'error')
+        else:
+            keys=[k for k,_ in FIELDS]; vals=[r[k] for k in keys]
+            if id: db().execute('UPDATE firmas SET '+','.join(k+'=?' for k in keys)+' WHERE id=?',vals+[id]); detail='Registro '+str(id)+': '+', '.join(k for k in keys if old.get(k)!=r[k])
+            else: cur=db().execute('INSERT INTO firmas('+','.join(keys)+') VALUES('+','.join('?' for k in keys)+')',vals); detail='Registro '+str(cur.lastrowid)
+            audit('Edición' if id else 'Radicación',detail); flash('Registro guardado.'); return redirect(url_for('firmas'))
+    return render_template('edit.html',r=r,id=id)
+@app.post('/firmas/<int:id>/archivar')
+@guard('Auditor')
+def archive(id): db().execute('UPDATE firmas SET archivado=1 WHERE id=?',(id,)); audit('Archivo',f'Registro {id}'); return redirect(url_for('firmas'))
+@app.route('/exportar')
+@guard('Auditor','Administrador')
+def export():
+    s=io.StringIO(); w=csv.writer(s); w.writerow([v for k,v in FIELDS]+['Días restantes','Vigencia'])
+    def safe(v):
+        if isinstance(v,str) and v.startswith(('=','+','-','@','\t','\r')): return "'"+v
+        return v
+    for r in records(): w.writerow([safe(r[k]) for k,v in FIELDS]+[r['dias'],r['vigencia']])
+    audit('Exportación','Inventario CSV'); return Response('\ufeff'+s.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=firmas.csv'})
+@app.route('/usuarios',methods=['GET','POST'])
+@guard('Auditor')
+def users():
+    if request.method=='POST':
+        name=request.form.get('login','').strip(); pw=request.form.get('password',''); role=request.form.get('rol','')
+        if not name or len(pw)<12 or role not in ROLES: flash('Verifique los datos. Contraseña mínima: 12 caracteres.','error')
+        else:
+            try: db().execute('INSERT INTO usuarios(login,password,rol) VALUES(?,?,?)',(name,generate_password_hash(pw),role)); audit('Alta de cuenta',name+' / '+role); flash('Cuenta creada.')
+            except sqlite3.IntegrityError: flash('El usuario ya existe.','error')
+    return render_template('users.html',rows=db().execute('SELECT id,login,rol,activo FROM usuarios ORDER BY login').fetchall())
+@app.post('/usuarios/<int:id>/toggle')
+@guard('Auditor')
+def toggle(id):
+    if id==g.user['id']: abort(400)
+    db().execute('UPDATE usuarios SET activo=1-activo WHERE id=?',(id,)); audit('Cambio de acceso',f'Cuenta {id}'); return redirect(url_for('users'))
+@app.route('/historial')
+@guard('Auditor')
+def history(): return render_template('history.html',rows=db().execute('SELECT * FROM historial ORDER BY id DESC LIMIT 1000').fetchall())
+with app.app_context(): init()
+if __name__=='__main__': app.run(host='127.0.0.1',port=5000,debug=False)
