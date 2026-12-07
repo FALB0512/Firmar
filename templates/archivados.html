@@ -6,9 +6,37 @@
 {% for r in rows %}<tr data-buscar="{{ ((r.usuario or '')~' '~(r.cedula or '')~' '~(r.centro or '')~' '~(r.rev_motivo or '')~' '~(r.rev_obs or ''))|lower }}"><td><strong>{{r.usuario}}</strong><small>{{r.cedula}}</small></td><td>{{r.centro}}</td><td>{{r.estado}}</td>
 <td>{% if r.revocado %}<strong>Revocación · {{r.rev_motivo}}</strong>{% if r.rev_obs %}<small>{{r.rev_obs}}</small>{% endif %}{% else %}Archivado manualmente{% endif %}</td>
 <td>{{ (r.rev_fecha or '—')|replace('T',' ') }}</td>
-<td class="acciones">{% if r.tiene_pdf %}<a class="btn" href="{{url_for('ver_pdf',id=r.id)}}" target="_blank">Ver</a><a class="btn secondary" href="{{url_for('ver_pdf',id=r.id,descargar=1)}}">Descargar</a>{% endif %}
+<td class="acciones">{% set info = {'usuario':r.usuario,'cargo':r.cargo,'centro':r.centro,'tipo':r.tipo,'cedula':r.cedula,'inicio':r.inicio,'fin':r.fin,'estado':r.estado,'solicitud':r.solicitud,'revocacion':r.revocacion,'plataforma':r.plataforma,'motivo':r.rev_motivo,'obs':r.rev_obs,'fecha':r.rev_fecha,'pdf':url_for('ver_pdf',id=r.id) if r.tiene_pdf else none} %}<button type="button" class="btn" data-ver='{{ info|tojson }}'>Ver</button>{% if r.tiene_pdf %}<a class="btn secondary" href="{{url_for('ver_pdf',id=r.id,descargar=1)}}">Descargar</a>{% endif %}
 {% if r.revocado %}<a class="btn secondary" href="{{url_for('ver_revocacion',fid=r.id)}}" target="_blank">Solicitud</a>{% else %}
 <form method="post" action="{{url_for('restore',id=r.id)}}" data-confirmar="¿Restaurar este registro a las listas?"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn secondary">Restaurar</button></form>{% endif %}</td></tr>
 {% else %}<tr class="vacio"><td colspan="6" class="empty">No hay registros archivados.</td></tr>{% endfor %}
 </tbody></table></div>{% include '_pager.html' %}</div></section>
+<div class="modal" id="modal-ver" hidden><div class="caja ver-caja" role="dialog" aria-modal="true" aria-labelledby="ver-titulo">
+<div class="ver-head"><h3 id="ver-titulo">Detalle del certificado</h3><button type="button" class="btn secondary" id="ver-cerrar">Cerrar</button></div>
+<div class="ver-cuerpo"><div><dl class="ver-info" id="ver-info"></dl><div class="ver-motivo" id="ver-motivo" hidden></div></div>
+<div class="ver-pdf"><iframe id="ver-frame" title="PDF del certificado"></iframe><p class="muted" id="ver-sin-pdf" hidden>Este registro no tiene PDF.</p></div></div>
+</div></div>
+<script>
+(function(){
+var m=document.getElementById('modal-ver'),fr=document.getElementById('ver-frame'),sin=document.getElementById('ver-sin-pdf'),dl=document.getElementById('ver-info'),mv=document.getElementById('ver-motivo');
+var campos=[['usuario','Usuario'],['cedula','Cédula'],['cargo','Cargo'],['centro','Centro de trabajo'],['tipo','Tipo de firma'],['inicio','Fecha de inicio'],['fin','Fecha final'],['estado','Estado'],['solicitud','No. de solicitud'],['revocacion','Código de revocación'],['plataforma','Plataforma de instalación']];
+function abrir(i){
+  dl.innerHTML='';
+  campos.forEach(function(c){var dt=document.createElement('dt');dt.textContent=c[1];var dd=document.createElement('dd');dd.textContent=i[c[0]]||'—';dl.append(dt,dd);});
+  mv.innerHTML='';mv.hidden=!i.motivo;
+  if(i.motivo){
+    var t=document.createElement('strong');t.textContent='Revocación · '+i.motivo;mv.append(t);
+    if(i.obs){var p=document.createElement('p');p.textContent=i.obs;mv.append(p);}
+    var f=document.createElement('small');f.textContent='Fecha: '+String(i.fecha||'—').replace('T',' ');mv.append(f);
+  }
+  if(i.pdf){fr.src=i.pdf;fr.hidden=false;sin.hidden=true;}else{fr.removeAttribute('src');fr.hidden=true;sin.hidden=false;}
+  m.hidden=false;
+}
+function cerrar(){m.hidden=true;fr.removeAttribute('src');}
+document.querySelectorAll('[data-ver]').forEach(function(b){b.addEventListener('click',function(){abrir(JSON.parse(b.getAttribute('data-ver')));});});
+document.getElementById('ver-cerrar').addEventListener('click',cerrar);
+m.addEventListener('click',function(e){if(e.target===m)cerrar();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!m.hidden)cerrar();});
+})();
+</script>
 {% endblock %}

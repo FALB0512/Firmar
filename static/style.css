@@ -47,6 +47,20 @@ button:hover,.btn:hover{background:var(--rojo2);border-color:var(--rojo2)}
 .modal .caja{background:#fff;border-radius:12px;border-top:5px solid var(--rojo);padding:26px;width:min(420px,92vw);box-shadow:0 20px 50px #1F293740}
 .modal h3{margin:0 0 8px;font-size:18px}
 .modal p{margin:0 0 22px;color:var(--gris);line-height:1.5}
+.modal .ver-caja{width:min(980px,94vw);max-height:90vh;overflow:auto;padding:22px 26px}
+.ver-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.ver-cuerpo{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:22px;align-items:start}
+.ver-info{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:14px}
+.ver-info dt{color:var(--gris);font-weight:600}
+.ver-info dd{margin:0;color:var(--oscuro,#1F2937);word-break:break-word}
+.ver-motivo{display:grid;gap:4px;margin-top:16px;background:var(--rosa);border-radius:8px;padding:12px 14px;font-size:14px}
+.ver-motivo[hidden]{display:none}
+.ver-motivo strong{color:var(--rojo)}
+.ver-motivo p{margin:0;color:var(--oscuro,#1F2937)}
+.ver-motivo small{color:var(--gris)}
+.ver-pdf iframe{width:100%;height:420px;border:1px solid var(--borde);border-radius:8px}
+.ver-pdf iframe[hidden]{display:none}
+@media (max-width:760px){.ver-cuerpo{grid-template-columns:1fr}}
 tr[hidden]{display:none}
 .pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--gris)}
 .pager label{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--oscuro)}
