@@ -170,7 +170,7 @@ def delete(id):
 @guard('Auditor')
 def archive(id): db().execute('UPDATE firmas SET archivado=1 WHERE id=?',(id,)); audit('Archivo',f'Registro {id}'); return redirect(url_for('firmas'))
 @app.route('/archivados')
-@guard('Auditor')
+@guard('Auditor','Administrador')
 def archivados():
     rows=db().execute('''SELECT f.*, EXISTS(SELECT 1 FROM certificados_archivo c WHERE c.firma_id=f.id) AS tiene_pdf,
         (SELECT motivo FROM revocaciones v WHERE v.firma_id=f.id ORDER BY v.id DESC LIMIT 1) AS rev_motivo,
@@ -180,7 +180,7 @@ def archivados():
         FROM firmas f WHERE archivado=1 ORDER BY f.id DESC''').fetchall()
     return render_template('archivados.html',rows=rows)
 @app.post('/firmas/<int:id>/restaurar')
-@guard('Auditor')
+@guard('Auditor','Administrador')
 def restore(id):
     if not db().execute('SELECT 1 FROM firmas WHERE id=? AND archivado=1',(id,)).fetchone(): abort(404)
     if db().execute('SELECT 1 FROM revocaciones WHERE firma_id=?',(id,)).fetchone(): flash('Los certificados revocados no se pueden restaurar.','error'); return redirect(url_for('archivados'))
@@ -257,7 +257,7 @@ def password():
             db().execute('UPDATE usuarios SET password=?,debe_cambiar=0 WHERE id=?',(generate_password_hash(nueva),g.user['id'])); db().commit(); audit('Cambio de contraseña','Cuenta propia'); flash('Contraseña actualizada.'); return redirect(url_for('home'))
     return render_template('password.html')
 @app.route('/centros',methods=['GET','POST'])
-@guard('Auditor')
+@guard('Auditor','Administrador')
 def centros():
     if request.method=='POST':
         nombre=request.form.get('nombre','').strip()
@@ -268,7 +268,7 @@ def centros():
     rows=db().execute('SELECT c.*, (SELECT COUNT(*) FROM firmas f WHERE f.centro=c.nombre) AS usos FROM centros c ORDER BY c.nombre').fetchall()
     return render_template('centros.html',rows=rows)
 @app.route('/centros/<int:id>/editar',methods=['GET','POST'])
-@guard('Auditor')
+@guard('Auditor','Administrador')
 def centro_edit(id):
     c=db().execute('SELECT * FROM centros WHERE id=?',(id,)).fetchone()
     if not c: abort(404)
@@ -283,14 +283,14 @@ def centro_edit(id):
             except sqlite3.IntegrityError: flash('Ya existe un centro con ese nombre.','error')
     return render_template('centro_edit.html',c=c)
 @app.post('/centros/<int:id>/estado')
-@guard('Auditor')
+@guard('Auditor','Administrador')
 def centro_estado(id):
     c=db().execute('SELECT * FROM centros WHERE id=?',(id,)).fetchone()
     if not c: abort(404)
     db().execute('UPDATE centros SET activo=1-activo WHERE id=?',(id,)); db().commit(); audit('Cambio de estado de centro',f"{c['nombre']}: {'deshabilitado' if c['activo'] else 'habilitado'}"); flash('Estado del centro actualizado.')
     return redirect(url_for('centros'))
 @app.post('/centros/<int:id>/eliminar')
-@guard('Auditor')
+@guard('Auditor','Administrador')
 def centro_delete(id):
     c=db().execute('SELECT * FROM centros WHERE id=?',(id,)).fetchone()
     if not c: abort(404)

@@ -6,12 +6,12 @@
     <a class="{{'on' if request.endpoint=='home'}}" href="{{url_for('home')}}">{{ icono('inicio') }}Inicio{% if alertas %}<span class="badge">{{alertas|length}}</span>{% endif %}</a>
     <a class="{{'on' if request.endpoint in ('firmas','ver_pdf')}}" href="{{url_for('firmas')}}">{{ icono('certificados') }}Certificados</a>
     <a class="{{'on' if request.endpoint=='edit' and not id}}" href="{{url_for('edit')}}">{{ icono('nueva') }}Nueva radicación</a>
-    {% if me.rol=='Auditor' %}
+    {% if me.rol in ['Auditor','Administrador'] %}
     <div class="navlabel">ADMINISTRACIÓN</div>
-    <a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">{{ icono('usuarios') }}Usuarios</a>
+    {% if me.rol=='Auditor' %}<a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">{{ icono('usuarios') }}Usuarios</a>{% endif %}
     <a class="{{'on' if request.endpoint in ('centros','centro_edit')}}" href="{{url_for('centros')}}">{{ icono('centros') }}Centros de trabajo</a>
     <a class="{{'on' if request.endpoint=='archivados'}}" href="{{url_for('archivados')}}">{{ icono('archivados') }}Archivados</a>
-    <a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">{{ icono('auditoria') }}Auditoría</a>
+    {% if me.rol=='Auditor' %}<a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">{{ icono('auditoria') }}Auditoría</a>{% endif %}
     {% endif %}
   </nav>
 </aside>
