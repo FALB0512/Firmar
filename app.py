@@ -26,6 +26,8 @@ def close(e):
     if 'db' in g: g.db.close()
 def init():
     db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT); CREATE TABLE IF NOT EXISTS certificados_archivo(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, anio INTEGER, inicio TEXT, fin TEXT, archivo TEXT NOT NULL, fecha_carga TEXT, actor TEXT); CREATE TABLE IF NOT EXISTS centros(id INTEGER PRIMARY KEY, nombre TEXT UNIQUE NOT NULL, activo INTEGER DEFAULT 1); INSERT OR IGNORE INTO centros(nombre) SELECT DISTINCT centro FROM firmas WHERE centro IS NOT NULL AND centro<>''; CREATE TABLE IF NOT EXISTS revocaciones(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, motivo TEXT, observaciones TEXT, archivo TEXT NOT NULL, fecha TEXT, actor TEXT);'''); db().commit()
+    cols=[r[1] for r in db().execute('PRAGMA table_info(usuarios)')]
+    if 'debe_cambiar' not in cols: db().execute('ALTER TABLE usuarios ADD COLUMN debe_cambiar INTEGER DEFAULT 0'); db().commit()
 def audit(action, detail):
     db().execute('INSERT INTO historial(fecha,actor,accion,detalle) VALUES(?,?,?,?)',(datetime.now().isoformat(timespec='seconds'),g.user['login'] if g.user else 'Sistema',action,detail)); db().commit()
 @app.before_request
@@ -33,6 +35,7 @@ def before():
     g.user=db().execute('SELECT * FROM usuarios WHERE id=? AND activo=1',(session.get('uid'),)).fetchone()
     if 'csrf' not in session: session['csrf']=secrets.token_hex(24)
     if request.method=='POST' and not secrets.compare_digest(session['csrf'],request.form.get('csrf','')): abort(400)
+    if g.user and g.user['debe_cambiar'] and request.endpoint not in ('password','logout','static',None): return redirect(url_for('password'))
 def guard(*roles):
     def dec(fn):
         @wraps(fn)
@@ -199,7 +202,7 @@ def users():
         name=request.form.get('login','').strip(); pw=request.form.get('password',''); role=request.form.get('rol','')
         if not name or len(pw)<12 or role not in ROLES: flash('Verifique los datos. Contraseña mínima: 12 caracteres.','error')
         else:
-            try: db().execute('INSERT INTO usuarios(login,password,rol) VALUES(?,?,?)',(name,generate_password_hash(pw),role)); audit('Alta de cuenta',name+' / '+role); flash('Cuenta creada.')
+            try: db().execute('INSERT INTO usuarios(login,password,rol,debe_cambiar) VALUES(?,?,?,1)',(name,generate_password_hash(pw),role)); audit('Alta de cuenta',name+' / '+role); flash('Cuenta creada.')
             except sqlite3.IntegrityError: flash('El usuario ya existe.','error')
     return render_template('users.html',rows=db().execute('SELECT id,login,rol,activo FROM usuarios ORDER BY login').fetchall())
 def otros_auditores(id):
@@ -226,7 +229,7 @@ def user_edit(id):
         else:
             try:
                 db().execute('UPDATE usuarios SET login=?,rol=? WHERE id=?',(name,role,id))
-                if pw: db().execute('UPDATE usuarios SET password=? WHERE id=?',(generate_password_hash(pw),id))
+                if pw: db().execute('UPDATE usuarios SET password=?,debe_cambiar=1 WHERE id=?',(generate_password_hash(pw),id))
                 db().commit()
                 cambios=[n for n,v in (('usuario',name!=u['login']),('perfil',role!=u['rol']),('contraseña',bool(pw))) if v]
                 audit('Edición de cuenta',f'Cuenta {id}: '+(', '.join(cambios) or 'sin cambios')); flash('Cuenta actualizada.'); return redirect(url_for('users'))
@@ -248,9 +251,10 @@ def password():
         actual=request.form.get('actual',''); nueva=request.form.get('nueva','')
         if not check_password_hash(g.user['password'],actual): flash('La contraseña actual no es correcta.','error')
         elif len(nueva)<12: flash('La nueva contraseña debe tener al menos 12 caracteres.','error')
+        elif check_password_hash(g.user['password'],nueva): flash('La nueva contraseña debe ser distinta a la actual.','error')
         elif nueva!=request.form.get('confirmar',''): flash('La confirmación no coincide.','error')
         else:
-            db().execute('UPDATE usuarios SET password=? WHERE id=?',(generate_password_hash(nueva),g.user['id'])); db().commit(); audit('Cambio de contraseña','Cuenta propia'); flash('Contraseña actualizada.'); return redirect(url_for('home'))
+            db().execute('UPDATE usuarios SET password=?,debe_cambiar=0 WHERE id=?',(generate_password_hash(nueva),g.user['id'])); db().commit(); audit('Cambio de contraseña','Cuenta propia'); flash('Contraseña actualizada.'); return redirect(url_for('home'))
     return render_template('password.html')
 @app.route('/centros',methods=['GET','POST'])
 @guard('Auditor')
