@@ -115,9 +115,7 @@ def edit(id=None):
             if not has_rev or not es_pdf(rev_pdf): errors.append('Adjunte la solicitud de revocación en PDF.')
         pdf=request.files.get('pdf'); has_pdf=bool(pdf and pdf.filename)
         if has_pdf and not es_pdf(pdf): errors.append('El certificado debe ser un archivo PDF válido.')
-        if has_pdf and id:
-            vig=db().execute('SELECT fin FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC LIMIT 1',(id,)).fetchone()
-            if vig and vig['fin'] and vig['fin']>=date.today().isoformat(): errors.append(f"No se puede subir una nueva versión: el certificado vigente vence el {vig['fin']}. Podrá cargarla después de esa fecha.")
+        if has_pdf and id and r['fin'] and r['fin']>=date.today().isoformat(): errors.append(f"No se puede subir una nueva versión mientras el certificado esté vigente (vence el {r['fin']}). Podrá cargarla después de esa fecha.")
         if not id and not has_pdf: errors.append('Adjunte el certificado en PDF.')
         if errors:
             for e in errors: flash(e,'error')
@@ -135,7 +133,7 @@ def edit(id=None):
     versiones=db().execute('SELECT * FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC',(id,)).fetchall() if id else []
     centros_act=[x['nombre'] for x in db().execute('SELECT nombre FROM centros WHERE activo=1 ORDER BY nombre')]
     if r.get('centro') and r['centro'] not in centros_act: centros_act.append(r['centro'])
-    return render_template('edit.html',r=r,id=id,versiones=versiones,tipos=TIPOS_FIRMA,centros_act=centros_act,motivos=REV_MOTIVOS,bloqueo_fin=(versiones[0]['fin'] if versiones and versiones[0]['fin'] and versiones[0]['fin']>=date.today().isoformat() else None))
+    return render_template('edit.html',r=r,id=id,versiones=versiones,tipos=TIPOS_FIRMA,centros_act=centros_act,motivos=REV_MOTIVOS,bloqueo_fin=(r['fin'] if r.get('fin') and r['fin']>=date.today().isoformat() else None))
 def es_pdf(f):
     ok=f.filename.lower().endswith('.pdf') and f.stream.read(5)==b'%PDF-'; f.stream.seek(0); return ok
 def guardar_version(fid,pdf,r):
