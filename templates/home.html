@@ -1,7 +1,7 @@
-{% extends 'base.html' %}{% block content %}
+{% extends 'base.html' %}{% from '_iconos.html' import icono %}{% block content %}
 <header><div><h1>Hola, {{me.login}}</h1><p class="muted">Panorama de vencimientos de certificados digitales.</p></div>
 <div class="acts"><a class="btn" href="{{url_for('edit')}}">+ Nueva radicación</a><a class="btn secondary" href="{{url_for('firmas')}}">Ir a certificados</a></div></header>
-<div class="stats">{% set icons=['!','⚠','◔','◷'] %}{% for label,value in stats %}<section class="stat"><div><span>{{label}}</span><strong>{{value}}</strong></div><div class="ico">{{icons[loop.index0]}}</div></section>{% endfor %}</div>
+<div class="stats">{% set icons=['alerta','reloj','arena','calendario'] %}{% for label,value in stats %}<section class="stat"><div><span>{{label}}</span><strong>{{value}}</strong></div><div class="ico">{{ icono(icons[loop.index0]) }}</div></section>{% endfor %}</div>
 <div class="grid2">
   <section class="panel"><h2>Panel de alertas</h2><p class="muted">Certificados activos vencidos o que vencen en los próximos 60 días, ordenados por fecha final.</p>{% include 'table.html' %}</section>
   <section class="panel"><h2>Prioridad por nivel</h2>

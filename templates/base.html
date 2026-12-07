@@ -1,16 +1,16 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>firmar</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
+{% from '_iconos.html' import icono %}<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>firmar</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
 {% if me %}
 <aside>
   <div class="logo-card"><img class="ico" src="{{url_for('static',filename='img/firmar-icono.png')}}" alt=""><img class="txt" src="{{url_for('static',filename='img/firmar-texto.png')}}" alt="firmar"></div>
   <nav>
-    <a class="{{'on' if request.endpoint=='home'}}" href="{{url_for('home')}}">◈ Inicio{% if alertas %}<span class="badge">{{alertas|length}}</span>{% endif %}</a>
-    <a class="{{'on' if request.endpoint in ('firmas','ver_pdf')}}" href="{{url_for('firmas')}}">▤ Certificados</a>
-    <a class="{{'on' if request.endpoint=='edit' and not id}}" href="{{url_for('edit')}}">＋ Nueva radicación</a>
+    <a class="{{'on' if request.endpoint=='home'}}" href="{{url_for('home')}}">{{ icono('inicio') }}Inicio{% if alertas %}<span class="badge">{{alertas|length}}</span>{% endif %}</a>
+    <a class="{{'on' if request.endpoint in ('firmas','ver_pdf')}}" href="{{url_for('firmas')}}">{{ icono('certificados') }}Certificados</a>
+    <a class="{{'on' if request.endpoint=='edit' and not id}}" href="{{url_for('edit')}}">{{ icono('nueva') }}Nueva radicación</a>
     {% if me.rol=='Auditor' %}
     <div class="navlabel">ADMINISTRACIÓN</div>
-    <a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">♙ Usuarios</a>
-    <a class="{{'on' if request.endpoint=='archivados'}}" href="{{url_for('archivados')}}">▢ Archivados</a>
-    <a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">◷ Auditoría</a>
+    <a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">{{ icono('usuarios') }}Usuarios</a>
+    <a class="{{'on' if request.endpoint=='archivados'}}" href="{{url_for('archivados')}}">{{ icono('archivados') }}Archivados</a>
+    <a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">{{ icono('auditoria') }}Auditoría</a>
     {% endif %}
   </nav>
 </aside>

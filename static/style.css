@@ -16,6 +16,8 @@ nav a{display:flex;align-items:center;gap:10px;color:#E5E7EB;padding:11px 14px;b
 nav a:hover{background:#374151}
 nav a.on{background:#fff;color:var(--rojo)}
 nav .badge{margin-left:auto}
+nav a .ico-svg{flex:none}
+.stat .ico svg{width:24px;height:24px}
 .navlabel{font-size:11px;font-weight:700;letter-spacing:.12em;color:#9CA3AF;margin:26px 14px 10px}
 /* Área principal */
 .shell{margin-left:245px;min-height:100vh}
