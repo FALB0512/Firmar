@@ -1,7 +1,7 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FIRMACONTROL MHC</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>firmar</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
 {% if me %}
 <aside>
-  <div class="logo-card"><span class="logo">F</span><div><strong>FIRMACONTROL</strong><small>MHC · GESTIÓN DOCUMENTAL</small></div></div>
+  <div class="logo-card"><img src="{{url_for('static',filename='img/firmar-logo.png')}}" alt="firmar"></div>
   <nav>
     <a class="{{'on' if request.endpoint=='home'}}" href="{{url_for('home')}}">◈ Inicio{% if alertas %}<span class="badge">{{alertas|length}}</span>{% endif %}</a>
     <a class="{{'on' if request.endpoint in ('firmas','ver_pdf')}}" href="{{url_for('firmas')}}">▤ Certificados</a>
