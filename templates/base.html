@@ -29,4 +29,21 @@
 {% block content %}{% endblock %}
   </main>
 {% if me %}</div>{% endif %}
+<div class="modal" id="modal" hidden><div class="caja" role="dialog" aria-modal="true"><h3>Confirmar acción</h3><p id="modal-texto"></p><div class="acts" style="justify-content:flex-end"><button type="button" class="btn secondary" id="modal-no">Cancelar</button><button type="button" id="modal-si">Confirmar</button></div></div></div>
+<script>
+(function(){
+  const m=document.getElementById('modal'); if(!m) return;
+  let pendiente=null;
+  const cerrar=()=>{m.hidden=true; pendiente=null;};
+  document.querySelectorAll('form[data-confirmar]').forEach(f=>f.addEventListener('submit',e=>{
+    e.preventDefault(); pendiente=f;
+    document.getElementById('modal-texto').textContent=f.dataset.confirmar;
+    m.hidden=false; document.getElementById('modal-no').focus();
+  }));
+  document.getElementById('modal-no').onclick=cerrar;
+  document.getElementById('modal-si').onclick=()=>{const f=pendiente; cerrar(); if(f) f.submit();};
+  m.addEventListener('click',e=>{ if(e.target===m) cerrar(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!m.hidden) cerrar(); });
+})();
+</script>
 </body></html>

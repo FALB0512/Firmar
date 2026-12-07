@@ -36,6 +36,11 @@ button:hover,.btn:hover{background:var(--rojo2);border-color:var(--rojo2)}
 .btn.secondary:hover{background:#F3F4F6;border-color:#9CA3AF}
 .danger{background:#fff;color:var(--rojo);border-color:var(--rojo)}
 .danger:hover{background:var(--rosa);border-color:var(--rojo)}
+.modal{position:fixed;inset:0;background:#1F293766;display:grid;place-items:center;z-index:50}
+.modal[hidden]{display:none}
+.modal .caja{background:#fff;border-radius:12px;border-top:5px solid var(--rojo);padding:26px;width:min(420px,92vw);box-shadow:0 20px 50px #1F293740}
+.modal h3{margin:0 0 8px;font-size:18px}
+.modal p{margin:0 0 22px;color:var(--gris);line-height:1.5}
 .acciones{display:flex;gap:8px;align-items:center}
 .acciones form{margin:0}
 .acciones .btn,.acciones button{padding:6px 12px;font-size:13px}
