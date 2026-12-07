@@ -1,8 +1,32 @@
-{% extends 'base.html' %}{% block content %}<header><div><p class="eyebrow">GESTIÓN DE CERTIFICADOS</p><h1>{{'Editar certificado' if id else 'Nueva radicación'}}</h1></div><a href="{{url_for('firmas')}}">Volver al inventario</a></header><section class="panel"><form method="post" enctype="multipart/form-data" novalidate id="frmCert" data-editando="{{'1' if id else ''}}"><input type="hidden" name="csrf" value="{{csrf}}"><div class="formgrid">{% for k,label in fields %}<fieldset class="campo"><legend>{{label}}{% if k in ['usuario','cargo','centro','tipo','cedula','estado','plataforma'] %} <b class="req">*</b>{% endif %}</legend>{% if k in ['estado','plataforma','tipo','centro'] %}<select name="{{k}}" {{'data-req' if k in ['tipo','centro']}}>{% if k in ['tipo','centro'] and not r.get(k) %}<option value="">Seleccione…</option>{% endif %}{% if k=='tipo' %}{% for s in tipos %}<option {{'selected' if r.get(k)==s}}>{{s}}</option>{% endfor %}{% elif k=='centro' %}{% for s in centros_act %}<option {{'selected' if r.get(k)==s}}>{{s}}</option>{% endfor %}{% else %}{% for s in (['En proceso'] if k=='estado' and me.rol=='Radicador' else states if k=='estado' else platforms) %}<option {{'selected' if r.get(k, 'En proceso' if k=='estado' else 'N/A')==s}}>{{s}}</option>{% endfor %}{% endif %}</select>{% else %}<input name="{{k}}" type="{{'date' if k in ['inicio','fin'] else 'text'}}" value="{{r.get(k,'')}}" {{'data-req' if k in ['usuario','cargo','centro','tipo','cedula']}}>{% endif %}<span class="err"></span></fieldset>{% endfor %}<fieldset class="campo"><legend>{{'Nueva versión del certificado (PDF)' if id else 'Certificado (PDF)'}}{% if not id %} <b class="req">*</b>{% endif %}</legend><input type="file" name="pdf" accept="application/pdf"><span class="err"></span></fieldset></div><p class="muted">Las firmas activas requieren ambas fechas. Suba solo el PDF del certificado; nunca el archivo .p12/.pfx ni su contraseña.</p><button>Guardar certificado</button></form>{% if id and versiones %}<h2 style="margin-top:28px">Versiones del certificado</h2><div class="scroll"><table><thead><tr><th>Año</th><th>Inicio</th><th>Fin</th><th>Cargado</th><th>Por</th><th></th></tr></thead><tbody>{% for v in versiones %}<tr><td>{{v.anio}}{% if loop.first %} <span class="pill Vigente">Vigente</span>{% endif %}</td><td>{{v.inicio or '—'}}</td><td>{{v.fin or '—'}}</td><td>{{v.fecha_carga}}</td><td>{{v.actor}}</td><td><a class="btn" href="{{url_for('ver_pdf',vid=v.id)}}" target="_blank">Ver PDF</a> <a class="btn secondary" href="{{url_for('ver_pdf',vid=v.id,descargar=1)}}">Descargar</a></td></tr>{% endfor %}</tbody></table></div>{% endif %}{% if id and me.rol=='Auditor' %}<form method="post" action="{{url_for('archive',id=id)}}" data-confirmar="¿Archivar este registro? Podrá restaurarlo desde Archivados."><input type="hidden" name="csrf" value="{{csrf}}"><button class="danger">Archivar registro</button></form>{% endif %}</section>
+{% extends 'base.html' %}{% block content %}<header><div><p class="eyebrow">GESTIÓN DE CERTIFICADOS</p><h1>{{'Editar certificado' if id else 'Nueva radicación'}}</h1></div><a href="{{url_for('firmas')}}">Volver al inventario</a></header><section class="panel"><form method="post" enctype="multipart/form-data" novalidate id="frmCert" data-editando="{{'1' if id else ''}}"><input type="hidden" name="csrf" value="{{csrf}}"><div class="formgrid">{% for k,label in fields %}<fieldset class="campo"><legend>{{label}}{% if k in ['usuario','cargo','centro','tipo','cedula','estado','plataforma'] %} <b class="req">*</b>{% endif %}</legend>{% if k in ['estado','plataforma','tipo','centro'] %}<select name="{{k}}" {{'data-req' if k in ['tipo','centro']}}>{% if k in ['tipo','centro'] and not r.get(k) %}<option value="">Seleccione…</option>{% endif %}{% if k=='tipo' %}{% for s in tipos %}<option {{'selected' if r.get(k)==s}}>{{s}}</option>{% endfor %}{% elif k=='centro' %}{% for s in centros_act %}<option {{'selected' if r.get(k)==s}}>{{s}}</option>{% endfor %}{% else %}{% for s in (['En proceso'] if k=='estado' and me.rol=='Radicador' else states if k=='estado' else platforms) %}<option {{'selected' if r.get(k, 'En proceso' if k=='estado' else 'N/A')==s}}>{{s}}</option>{% endfor %}{% endif %}</select>{% else %}<input name="{{k}}" type="{{'date' if k in ['inicio','fin'] else 'text'}}" value="{{r.get(k,'')}}" {{'data-req' if k in ['usuario','cargo','centro','tipo','cedula']}}>{% endif %}<span class="err"></span></fieldset>{% endfor %}<fieldset class="campo"><legend>{{'Nueva versión del certificado (PDF)' if id else 'Certificado (PDF)'}}{% if not id %} <b class="req">*</b>{% endif %}</legend><input type="file" name="pdf" accept="application/pdf"><span class="err"></span></fieldset></div><p class="muted">Las firmas activas requieren ambas fechas. Suba solo el PDF del certificado; nunca el archivo .p12/.pfx ni su contraseña.</p><div class="modal" id="modal-revoc" hidden><div class="caja" role="dialog" aria-modal="true"><h3>Revocar certificado</h3><p>Complete la información de la revocación. El certificado pasará a Archivados y no podrá restaurarse.</p>
+<label>Motivo <b class="req">*</b><select name="revoc_motivo"><option value="">Seleccione…</option>{% for m in motivos %}<option>{{m}}</option>{% endfor %}</select></label>
+<label>Observaciones <span class="muted">(obligatorias si el motivo es Otro)</span><textarea name="revoc_obs" rows="3"></textarea></label>
+<label>Solicitud de revocación (PDF) <b class="req">*</b><input type="file" name="revoc_pdf" accept="application/pdf"></label>
+<span class="err" id="revoc-err"></span>
+<div class="acts" style="justify-content:flex-end"><button type="button" class="btn secondary" id="revoc-no">Cancelar</button><button type="button" id="revoc-si">Confirmar revocación</button></div></div></div>
+<button>Guardar certificado</button></form>{% if id and versiones %}<h2 style="margin-top:28px">Versiones del certificado</h2><div class="scroll"><table><thead><tr><th>Año</th><th>Inicio</th><th>Fin</th><th>Cargado</th><th>Por</th><th></th></tr></thead><tbody>{% for v in versiones %}<tr><td>{{v.anio}}{% if loop.first %} <span class="pill Vigente">Vigente</span>{% endif %}</td><td>{{v.inicio or '—'}}</td><td>{{v.fin or '—'}}</td><td>{{v.fecha_carga}}</td><td>{{v.actor}}</td><td><a class="btn" href="{{url_for('ver_pdf',vid=v.id)}}" target="_blank">Ver PDF</a> <a class="btn secondary" href="{{url_for('ver_pdf',vid=v.id,descargar=1)}}">Descargar</a></td></tr>{% endfor %}</tbody></table></div>{% endif %}{% if id and me.rol=='Auditor' %}<form method="post" action="{{url_for('archive',id=id)}}" data-confirmar="¿Archivar este registro? Podrá restaurarlo desde Archivados."><input type="hidden" name="csrf" value="{{csrf}}"><button class="danger">Archivar registro</button></form>{% endif %}</section>
 <script>
 (function(){
 const f=document.getElementById('frmCert'); if(!f) return;
 const editando=!!f.dataset.editando;
+const rev=document.getElementById('modal-revoc'), revErr=document.getElementById('revoc-err');
+const abrirRevoc=()=>{revErr.textContent=''; rev.hidden=false; rev.querySelector('[name=revoc_motivo]').focus();};
+const cerrarRevoc=()=>{rev.hidden=true; delete f.dataset.revocOk;};
+document.getElementById('revoc-no').onclick=cerrarRevoc;
+rev.addEventListener('click',e=>{ if(e.target===rev) cerrarRevoc(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!rev.hidden) cerrarRevoc(); });
+document.getElementById('revoc-si').onclick=()=>{
+  const mot=rev.querySelector('[name=revoc_motivo]').value, obs=rev.querySelector('[name=revoc_obs]').value.trim();
+  const pdfR=rev.querySelector('[name=revoc_pdf]').files[0];
+  let msg='';
+  if(!mot) msg='Seleccione el motivo de la revocación.';
+  else if(mot==='Otro'&&!obs) msg='Escriba las observaciones para el motivo Otro.';
+  else if(!pdfR) msg='Adjunte la solicitud de revocación en PDF.';
+  else if(!/\.pdf$/i.test(pdfR.name)) msg='La solicitud debe ser un archivo .pdf.';
+  else if(pdfR.size>10*1024*1024) msg='La solicitud supera el límite de 10 MB.';
+  if(msg){ revErr.textContent=msg; return; }
+  f.dataset.revocOk='1'; rev.hidden=true; f.requestSubmit();
+};
 const campo=el=>el.closest('fieldset');
 const nombre=el=>campo(el).querySelector('legend').textContent.replace('*','').trim();
 const mostrar=(fs,msg)=>{fs.classList.toggle('invalido',!!msg); fs.querySelector('.err').textContent=msg||'';};
@@ -25,7 +49,11 @@ f.addEventListener('submit',e=>{
     if(!/\.pdf$/i.test(archivo.name)) fallo(pdf,'El certificado debe ser un archivo .pdf.');
     else if(archivo.size>10*1024*1024) fallo(pdf,'El PDF supera el límite de 10 MB.');
   } else if(!editando) fallo(pdf,'Adjunte el certificado en PDF.');
-  if(primero){ e.preventDefault(); primero.focus(); }
+  if(primero){ e.preventDefault(); delete f.dataset.revocOk; primero.focus(); return; }
+  if(estado==='Revocada'){
+    if(!editando){ e.preventDefault(); mostrar(campo(f.querySelector('[name=estado]')),'Una firma nueva no puede crearse revocada.'); return; }
+    if(!f.dataset.revocOk){ e.preventDefault(); abrirRevoc(); }
+  }
 });
 })();
 </script>

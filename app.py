@@ -7,7 +7,8 @@ from werkzeug.utils import secure_filename
 app=Flask(__name__)
 ROOT=os.path.dirname(os.path.abspath(__file__))
 DATA=os.path.join(ROOT,'instance'); os.makedirs(DATA,exist_ok=True)
-CERT_DIR=os.path.join(DATA,'certificados')
+CERT_DIR=os.path.join(DATA,'certificados'); REV_DIR=os.path.join(DATA,'revocaciones')
+REV_MOTIVOS=['Solicitud del titular','Pérdida o compromiso de la clave','Cambio de entidad','Otro']
 keyfile=os.path.join(DATA,'secret.key')
 if not os.path.exists(keyfile):
     with open(keyfile,'w') as f: f.write(secrets.token_hex(32))
@@ -24,7 +25,7 @@ def db():
 def close(e):
     if 'db' in g: g.db.close()
 def init():
-    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT); CREATE TABLE IF NOT EXISTS certificados_archivo(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, anio INTEGER, inicio TEXT, fin TEXT, archivo TEXT NOT NULL, fecha_carga TEXT, actor TEXT); CREATE TABLE IF NOT EXISTS centros(id INTEGER PRIMARY KEY, nombre TEXT UNIQUE NOT NULL, activo INTEGER DEFAULT 1); INSERT OR IGNORE INTO centros(nombre) SELECT DISTINCT centro FROM firmas WHERE centro IS NOT NULL AND centro<>'';'''); db().commit()
+    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT); CREATE TABLE IF NOT EXISTS certificados_archivo(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, anio INTEGER, inicio TEXT, fin TEXT, archivo TEXT NOT NULL, fecha_carga TEXT, actor TEXT); CREATE TABLE IF NOT EXISTS centros(id INTEGER PRIMARY KEY, nombre TEXT UNIQUE NOT NULL, activo INTEGER DEFAULT 1); INSERT OR IGNORE INTO centros(nombre) SELECT DISTINCT centro FROM firmas WHERE centro IS NOT NULL AND centro<>''; CREATE TABLE IF NOT EXISTS revocaciones(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, motivo TEXT, observaciones TEXT, archivo TEXT NOT NULL, fecha TEXT, actor TEXT);'''); db().commit()
 def audit(action, detail):
     db().execute('INSERT INTO historial(fecha,actor,accion,detalle) VALUES(?,?,?,?)',(datetime.now().isoformat(timespec='seconds'),g.user['login'] if g.user else 'Sistema',action,detail)); db().commit()
 @app.before_request
@@ -103,6 +104,12 @@ def edit(id=None):
         activos=[x['nombre'] for x in db().execute('SELECT nombre FROM centros WHERE activo=1')]
         if r['tipo'] and r['tipo'] not in TIPOS_FIRMA: errors.append('Seleccione un tipo de firma válido.')
         if r['centro'] and r['centro'] not in activos and r['centro']!=old.get('centro'): errors.append('Seleccione un centro de trabajo activo.')
+        rev_motivo=request.form.get('revoc_motivo',''); rev_obs=request.form.get('revoc_obs','').strip(); rev_pdf=request.files.get('revoc_pdf'); has_rev=bool(rev_pdf and rev_pdf.filename)
+        if r['estado']=='Revocada':
+            if not id: errors.append('Una firma nueva no puede crearse revocada.')
+            if rev_motivo not in REV_MOTIVOS: errors.append('Seleccione el motivo de la revocación.')
+            if rev_motivo=='Otro' and not rev_obs: errors.append('Escriba las observaciones de la revocación.')
+            if not has_rev or not es_pdf(rev_pdf): errors.append('Adjunte la solicitud de revocación en PDF.')
         pdf=request.files.get('pdf'); has_pdf=bool(pdf and pdf.filename)
         if has_pdf and not es_pdf(pdf): errors.append('El certificado debe ser un archivo PDF válido.')
         if not id and not has_pdf: errors.append('Adjunte el certificado en PDF.')
@@ -113,11 +120,16 @@ def edit(id=None):
             if id: db().execute('UPDATE firmas SET '+','.join(k+'=?' for k in keys)+' WHERE id=?',vals+[id]); detail='Registro '+str(id)+': '+', '.join(k for k in keys if old.get(k)!=r[k])
             else: cur=db().execute('INSERT INTO firmas('+','.join(keys)+') VALUES('+','.join('?' for k in keys)+')',vals); fid=cur.lastrowid; detail='Registro '+str(fid)
             if has_pdf: guardar_version(fid,pdf,r); detail+=' + nueva versión PDF'
+            if r['estado']=='Revocada':
+                nombre=secrets.token_hex(16)+'.pdf'; os.makedirs(REV_DIR,exist_ok=True); rev_pdf.save(os.path.join(REV_DIR,nombre))
+                db().execute('INSERT INTO revocaciones(firma_id,motivo,observaciones,archivo,fecha,actor) VALUES(?,?,?,?,?,?)',(fid,rev_motivo,rev_obs,nombre,datetime.now().isoformat(timespec='seconds'),g.user['login']))
+                db().execute('UPDATE firmas SET archivado=1 WHERE id=?',(fid,))
+                audit('Revocación',f'Registro {fid}: motivo {rev_motivo}'); flash('Certificado revocado y enviado a Archivados.'); return redirect(url_for('archivados'))
             audit('Edición' if id else 'Radicación',detail); flash('Registro guardado.'); return redirect(url_for('firmas'))
     versiones=db().execute('SELECT * FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC',(id,)).fetchall() if id else []
     centros_act=[x['nombre'] for x in db().execute('SELECT nombre FROM centros WHERE activo=1 ORDER BY nombre')]
     if r.get('centro') and r['centro'] not in centros_act: centros_act.append(r['centro'])
-    return render_template('edit.html',r=r,id=id,versiones=versiones,tipos=TIPOS_FIRMA,centros_act=centros_act)
+    return render_template('edit.html',r=r,id=id,versiones=versiones,tipos=TIPOS_FIRMA,centros_act=centros_act,motivos=REV_MOTIVOS)
 def es_pdf(f):
     ok=f.filename.lower().endswith('.pdf') and f.stream.read(5)==b'%PDF-'; f.stream.seek(0); return ok
 def guardar_version(fid,pdf,r):
@@ -133,6 +145,12 @@ def ver_pdf(id=None,vid=None):
     else: v=db().execute(q+'c.firma_id=? ORDER BY c.id DESC LIMIT 1',(id,)).fetchone()
     if not v: abort(404)
     return send_from_directory(CERT_DIR,v['archivo'],mimetype='application/pdf',as_attachment=bool(request.args.get('descargar')),download_name=secure_filename(f"certificado_{v['cedula']}_{v['anio']}.pdf"))
+@app.route('/revocaciones/<int:fid>/pdf')
+@guard('Auditor','Administrador')
+def ver_revocacion(fid):
+    v=db().execute('SELECT archivo FROM revocaciones WHERE firma_id=? ORDER BY id DESC LIMIT 1',(fid,)).fetchone()
+    if not v: abort(404)
+    return send_from_directory(REV_DIR,v['archivo'],mimetype='application/pdf',as_attachment=bool(request.args.get('descargar')),download_name=f'solicitud_revocacion_{fid}.pdf')
 @app.post('/firmas/<int:id>/eliminar')
 @guard('Auditor')
 def delete(id):
@@ -151,12 +169,18 @@ def archive(id): db().execute('UPDATE firmas SET archivado=1 WHERE id=?',(id,));
 @app.route('/archivados')
 @guard('Auditor')
 def archivados():
-    rows=db().execute('SELECT f.*, EXISTS(SELECT 1 FROM certificados_archivo c WHERE c.firma_id=f.id) AS tiene_pdf FROM firmas f WHERE archivado=1 ORDER BY f.id DESC').fetchall()
+    rows=db().execute('''SELECT f.*, EXISTS(SELECT 1 FROM certificados_archivo c WHERE c.firma_id=f.id) AS tiene_pdf,
+        (SELECT motivo FROM revocaciones v WHERE v.firma_id=f.id ORDER BY v.id DESC LIMIT 1) AS rev_motivo,
+        (SELECT observaciones FROM revocaciones v WHERE v.firma_id=f.id ORDER BY v.id DESC LIMIT 1) AS rev_obs,
+        (SELECT fecha FROM revocaciones v WHERE v.firma_id=f.id ORDER BY v.id DESC LIMIT 1) AS rev_fecha,
+        EXISTS(SELECT 1 FROM revocaciones v WHERE v.firma_id=f.id) AS revocado
+        FROM firmas f WHERE archivado=1 ORDER BY f.id DESC''').fetchall()
     return render_template('archivados.html',rows=rows)
 @app.post('/firmas/<int:id>/restaurar')
 @guard('Auditor')
 def restore(id):
     if not db().execute('SELECT 1 FROM firmas WHERE id=? AND archivado=1',(id,)).fetchone(): abort(404)
+    if db().execute('SELECT 1 FROM revocaciones WHERE firma_id=?',(id,)).fetchone(): flash('Los certificados revocados no se pueden restaurar.','error'); return redirect(url_for('archivados'))
     db().execute('UPDATE firmas SET archivado=0 WHERE id=?',(id,)); audit('Restauración',f'Registro {id}'); flash('Registro restaurado.')
     return redirect(url_for('archivados'))
 @app.route('/exportar')

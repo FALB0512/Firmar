@@ -38,6 +38,10 @@ button:hover,.btn:hover{background:var(--rojo2);border-color:var(--rojo2)}
 .danger:hover{background:var(--rosa);border-color:var(--rojo)}
 .modal{position:fixed;inset:0;background:#1F293766;display:grid;place-items:center;z-index:50}
 .modal[hidden]{display:none}
+.modal .caja label{margin-bottom:14px}
+.modal .caja select,.modal .caja textarea{width:100%;border:1px solid #D1D5DB;border-radius:8px;padding:10px 12px;font:inherit;background:#fff}
+.modal .caja textarea{resize:vertical}
+.modal .err{display:block;color:var(--rojo);font-size:12px;font-weight:600;min-height:16px;margin:-6px 0 12px}
 .modal .caja{background:#fff;border-radius:12px;border-top:5px solid var(--rojo);padding:26px;width:min(420px,92vw);box-shadow:0 20px 50px #1F293740}
 .modal h3{margin:0 0 8px;font-size:18px}
 .modal p{margin:0 0 22px;color:var(--gris);line-height:1.5}

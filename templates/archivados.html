@@ -1,11 +1,14 @@
 {% extends 'base.html' %}{% block content %}
-<header><div><h1>Certificados archivados</h1><p class="muted">Registros ocultos de las listas. Puede verlos o restaurarlos.</p></div></header>
+<header><div><h1>Certificados archivados</h1><p class="muted">Registros ocultos de las listas. Los revocados no pueden restaurarse.</p></div></header>
 <section class="panel">
-<form class="filters" data-lista="lst-archivados"><input name="q" placeholder="Buscar usuario, cédula o centro" autocomplete="off"></form>
-<div class="listado" id="lst-archivados"><div class="scroll"><table><thead><tr><th>Usuario / Cédula</th><th>Centro de trabajo</th><th>Fecha final</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
-{% for r in rows %}<tr data-buscar="{{ ((r.usuario or '')~' '~(r.cedula or '')~' '~(r.centro or ''))|lower }}"><td><strong>{{r.usuario}}</strong><small>{{r.cedula}}</small></td><td>{{r.centro}}</td><td>{{r.fin or '—'}}</td><td>{{r.estado}}</td>
+<form class="filters" data-lista="lst-archivados"><input name="q" placeholder="Buscar usuario, cédula, centro o motivo" autocomplete="off"></form>
+<div class="listado" id="lst-archivados"><div class="scroll"><table><thead><tr><th>Usuario / Cédula</th><th>Centro de trabajo</th><th>Estado</th><th>Motivo de archivo</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody>
+{% for r in rows %}<tr data-buscar="{{ ((r.usuario or '')~' '~(r.cedula or '')~' '~(r.centro or '')~' '~(r.rev_motivo or '')~' '~(r.rev_obs or ''))|lower }}"><td><strong>{{r.usuario}}</strong><small>{{r.cedula}}</small></td><td>{{r.centro}}</td><td>{{r.estado}}</td>
+<td>{% if r.revocado %}<strong>Revocación · {{r.rev_motivo}}</strong>{% if r.rev_obs %}<small>{{r.rev_obs}}</small>{% endif %}{% else %}Archivado manualmente{% endif %}</td>
+<td>{{ (r.rev_fecha or '—')|replace('T',' ') }}</td>
 <td class="acciones">{% if r.tiene_pdf %}<a class="btn" href="{{url_for('ver_pdf',id=r.id)}}" target="_blank">Ver</a><a class="btn secondary" href="{{url_for('ver_pdf',id=r.id,descargar=1)}}">Descargar</a>{% endif %}
-<form method="post" action="{{url_for('restore',id=r.id)}}" data-confirmar="¿Restaurar este registro a las listas?"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn secondary">Restaurar</button></form></td></tr>
-{% else %}<tr class="vacio"><td colspan="5" class="empty">No hay registros archivados.</td></tr>{% endfor %}
+{% if r.revocado %}<a class="btn secondary" href="{{url_for('ver_revocacion',fid=r.id)}}" target="_blank">Solicitud</a>{% else %}
+<form method="post" action="{{url_for('restore',id=r.id)}}" data-confirmar="¿Restaurar este registro a las listas?"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn secondary">Restaurar</button></form>{% endif %}</td></tr>
+{% else %}<tr class="vacio"><td colspan="6" class="empty">No hay registros archivados.</td></tr>{% endfor %}
 </tbody></table></div>{% include '_pager.html' %}</div></section>
 {% endblock %}
