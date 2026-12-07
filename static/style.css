@@ -22,7 +22,9 @@ nav a .ico-svg{flex:none}
 /* Área principal */
 .shell{margin-left:245px;min-height:100vh}
 .topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:flex-end;align-items:center;gap:12px;background:#fff;border-bottom:1px solid var(--borde);padding:12px 32px}
-.who{text-align:right;margin-right:auto}
+.who{text-align:center;line-height:1.3;margin-right:6px}
+.who strong{display:block;font-size:14px}
+.who small{margin-top:0}
 .topbar form{margin:0}
 .workspace{padding:30px 32px;max-width:1400px;margin:0 auto;width:100%}
 fieldset.campo .err{display:block;color:var(--rojo);font-size:12px;font-weight:600;min-height:0}
