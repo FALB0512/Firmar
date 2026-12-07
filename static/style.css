@@ -90,6 +90,9 @@ tr[hidden]{display:none}
 .panel{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:22px;margin-bottom:20px}
 .grid2{display:grid;grid-template-columns:2fr 1fr;gap:20px;align-items:start}
 .grid2 .panel{margin-bottom:0}
+.home-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.stats-col{grid-template-columns:1fr;margin-bottom:0}
+.home-main{min-width:0}
 .prio{margin-top:18px}
 .prio .row{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px}
 .bar{height:8px;background:#F3F4F6;border-radius:8px;overflow:hidden}
