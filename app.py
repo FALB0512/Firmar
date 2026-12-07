@@ -3,6 +3,7 @@ from datetime import date, datetime
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort, g, Response, send_from_directory
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 app=Flask(__name__)
 ROOT=os.path.dirname(os.path.abspath(__file__))
 DATA=os.path.join(ROOT,'instance'); os.makedirs(DATA,exist_ok=True)
@@ -121,10 +122,11 @@ def guardar_version(fid,pdf,r):
 @app.route('/archivos/<int:vid>')
 @guard()
 def ver_pdf(id=None,vid=None):
-    if vid: v=db().execute('SELECT archivo FROM certificados_archivo WHERE id=?',(vid,)).fetchone()
-    else: v=db().execute('SELECT archivo FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC LIMIT 1',(id,)).fetchone()
+    q='SELECT c.archivo,c.anio,f.cedula FROM certificados_archivo c JOIN firmas f ON f.id=c.firma_id WHERE '
+    if vid: v=db().execute(q+'c.id=?',(vid,)).fetchone()
+    else: v=db().execute(q+'c.firma_id=? ORDER BY c.id DESC LIMIT 1',(id,)).fetchone()
     if not v: abort(404)
-    return send_from_directory(CERT_DIR,v['archivo'],mimetype='application/pdf')
+    return send_from_directory(CERT_DIR,v['archivo'],mimetype='application/pdf',as_attachment=bool(request.args.get('descargar')),download_name=secure_filename(f"certificado_{v['cedula']}_{v['anio']}.pdf"))
 @app.post('/firmas/<int:id>/eliminar')
 @guard('Auditor')
 def delete(id):

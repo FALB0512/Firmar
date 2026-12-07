@@ -67,7 +67,7 @@ td,th{padding:14px 12px;border-bottom:1px solid #F3F4F6}
 td{font-size:13px}
 .empty{text-align:center;color:var(--gris);padding:35px}
 .pill{display:inline-block;padding:4px 10px;background:#F3F4F6;border-radius:20px;font-size:11px;font-weight:650}
-.Vigente{background:#F3F4F6;color:var(--oscuro)}
+.Vigente{background:#16A34A;color:#fff}
 .Vencida,.Crítica{background:var(--rojo);color:#fff}
 .pill.Por{background:var(--rosa);color:var(--rojo)}
 .Próxima{background:#FCA5A5;color:#7F1D1D}
