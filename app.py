@@ -122,11 +122,56 @@ def users():
             try: db().execute('INSERT INTO usuarios(login,password,rol) VALUES(?,?,?)',(name,generate_password_hash(pw),role)); audit('Alta de cuenta',name+' / '+role); flash('Cuenta creada.')
             except sqlite3.IntegrityError: flash('El usuario ya existe.','error')
     return render_template('users.html',rows=db().execute('SELECT id,login,rol,activo FROM usuarios ORDER BY login').fetchall())
+def otros_auditores(id):
+    return db().execute("SELECT COUNT(*) FROM usuarios WHERE rol='Auditor' AND activo=1 AND id!=?",(id,)).fetchone()[0]
 @app.post('/usuarios/<int:id>/toggle')
 @guard('Auditor')
 def toggle(id):
-    if id==g.user['id']: abort(400)
-    db().execute('UPDATE usuarios SET activo=1-activo WHERE id=?',(id,)); audit('Cambio de acceso',f'Cuenta {id}'); return redirect(url_for('users'))
+    u=db().execute('SELECT * FROM usuarios WHERE id=?',(id,)).fetchone()
+    if not u: abort(404)
+    if id==g.user['id']: flash('No puede deshabilitar su propia cuenta.','error')
+    elif u['activo'] and u['rol']=='Auditor' and otros_auditores(id)==0: flash('Debe quedar al menos un auditor activo.','error')
+    else: db().execute('UPDATE usuarios SET activo=1-activo WHERE id=?',(id,)); db().commit(); audit('Cambio de acceso',f"{u['login']}: {'deshabilitada' if u['activo'] else 'habilitada'}")
+    return redirect(url_for('users'))
+@app.route('/usuarios/<int:id>/editar',methods=['GET','POST'])
+@guard('Auditor')
+def user_edit(id):
+    u=db().execute('SELECT * FROM usuarios WHERE id=?',(id,)).fetchone()
+    if not u: abort(404)
+    if request.method=='POST':
+        name=request.form.get('login','').strip(); role=request.form.get('rol',''); pw=request.form.get('password','')
+        if not name or role not in ROLES or (pw and len(pw)<12): flash('Verifique los datos. Contraseña mínima: 12 caracteres.','error')
+        elif id==g.user['id'] and role!=u['rol']: flash('No puede cambiar su propio perfil.','error')
+        elif u['rol']=='Auditor' and role!='Auditor' and u['activo'] and otros_auditores(id)==0: flash('Debe quedar al menos un auditor activo.','error')
+        else:
+            try:
+                db().execute('UPDATE usuarios SET login=?,rol=? WHERE id=?',(name,role,id))
+                if pw: db().execute('UPDATE usuarios SET password=? WHERE id=?',(generate_password_hash(pw),id))
+                db().commit()
+                cambios=[n for n,v in (('usuario',name!=u['login']),('perfil',role!=u['rol']),('contraseña',bool(pw))) if v]
+                audit('Edición de cuenta',f'Cuenta {id}: '+(', '.join(cambios) or 'sin cambios')); flash('Cuenta actualizada.'); return redirect(url_for('users'))
+            except sqlite3.IntegrityError: flash('El usuario ya existe.','error')
+    return render_template('user_edit.html',u=u)
+@app.post('/usuarios/<int:id>/eliminar')
+@guard('Auditor')
+def user_delete(id):
+    u=db().execute('SELECT * FROM usuarios WHERE id=?',(id,)).fetchone()
+    if not u: abort(404)
+    if id==g.user['id']: flash('No puede eliminar su propia cuenta.','error')
+    elif u['activo'] and u['rol']=='Auditor' and otros_auditores(id)==0: flash('Debe quedar al menos un auditor activo.','error')
+    else: db().execute('DELETE FROM usuarios WHERE id=?',(id,)); db().commit(); audit('Eliminación de cuenta',f"{u['login']} / {u['rol']}"); flash('Cuenta eliminada.')
+    return redirect(url_for('users'))
+@app.route('/cuenta/contrasena',methods=['GET','POST'])
+@guard()
+def password():
+    if request.method=='POST':
+        actual=request.form.get('actual',''); nueva=request.form.get('nueva','')
+        if not check_password_hash(g.user['password'],actual): flash('La contraseña actual no es correcta.','error')
+        elif len(nueva)<12: flash('La nueva contraseña debe tener al menos 12 caracteres.','error')
+        elif nueva!=request.form.get('confirmar',''): flash('La confirmación no coincide.','error')
+        else:
+            db().execute('UPDATE usuarios SET password=? WHERE id=?',(generate_password_hash(nueva),g.user['id'])); db().commit(); audit('Cambio de contraseña','Cuenta propia'); flash('Contraseña actualizada.'); return redirect(url_for('home'))
+    return render_template('password.html')
 @app.route('/historial')
 @guard('Auditor')
 def history(): return render_template('history.html',rows=db().execute('SELECT * FROM historial ORDER BY id DESC LIMIT 1000').fetchall())

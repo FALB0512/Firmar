@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<header><div><p class="eyebrow">SEGURIDAD</p><h1>Editar usuario</h1></div><a href="{{url_for('users')}}">Volver a usuarios</a></header>
+<section class="panel"><form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
+<div class="formgrid">
+<fieldset class="campo"><legend>Usuario <b class="req">*</b></legend><input name="login" value="{{u.login}}" required></fieldset>
+<fieldset class="campo"><legend>Perfil <b class="req">*</b></legend><select name="rol" {{'disabled' if u.id==me.id}}>{% for r in roles %}<option {{'selected' if r==u.rol}}>{{r}}</option>{% endfor %}</select>{% if u.id==me.id %}<input type="hidden" name="rol" value="{{u.rol}}">{% endif %}</fieldset>
+<fieldset class="campo"><legend>Nueva contraseña (opcional)</legend><input name="password" type="password" minlength="12" autocomplete="new-password"></fieldset>
+</div>
+<p class="muted">Deje la contraseña en blanco para conservar la actual. Mínimo 12 caracteres.</p>
+<button>Guardar cambios</button></form></section>
+{% endblock %}
