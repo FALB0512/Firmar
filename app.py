@@ -15,6 +15,7 @@ with open(keyfile) as f: app.secret_key=f.read().strip()
 app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',MAX_CONTENT_LENGTH=10*1024*1024)
 FIELDS=[('usuario','Usuario'),('cargo','Cargo'),('centro','Centro de trabajo'),('tipo','Tipo de firma'),('cedula','Cédula'),('inicio','Fecha de inicio'),('fin','Fecha final'),('estado','Estado'),('solicitud','No. de solicitud'),('revocacion','Código de revocación'),('plataforma','Plataforma de instalación')]
 STATES=['Activa','En proceso','Revocada']; PLATFORMS=['N/A','Sinco/Bitácora']; ROLES=['Auditor','Administrador','Radicador']
+TIPOS_FIRMA=['Facturación Electrónica – Persona Jurídica','Facturación Electrónica – Persona Natural','Persona Natural Para Actividad Comercial (RUT)','Persona Natural','Persona Jurídica','Profesional Titulado','Comunidad Académica','Función Pública','Función Pública para SIIF Nación','Representante Legal','Pertenencia a Empresa']
 def db():
     if 'db' not in g:
         g.db=sqlite3.connect(os.path.join(DATA,'firmas.db')); g.db.row_factory=sqlite3.Row
@@ -23,7 +24,7 @@ def db():
 def close(e):
     if 'db' in g: g.db.close()
 def init():
-    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT); CREATE TABLE IF NOT EXISTS certificados_archivo(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, anio INTEGER, inicio TEXT, fin TEXT, archivo TEXT NOT NULL, fecha_carga TEXT, actor TEXT);'''); db().commit()
+    db().executescript('''CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, password TEXT NOT NULL, rol TEXT NOT NULL, activo INTEGER DEFAULT 1); CREATE TABLE IF NOT EXISTS firmas(id INTEGER PRIMARY KEY, usuario TEXT NOT NULL,cargo TEXT,centro TEXT,tipo TEXT,cedula TEXT,inicio TEXT,fin TEXT,estado TEXT,solicitud TEXT,revocacion TEXT,plataforma TEXT, archivado INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS historial(id INTEGER PRIMARY KEY, fecha TEXT, actor TEXT, accion TEXT, detalle TEXT); CREATE TABLE IF NOT EXISTS certificados_archivo(id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, anio INTEGER, inicio TEXT, fin TEXT, archivo TEXT NOT NULL, fecha_carga TEXT, actor TEXT); CREATE TABLE IF NOT EXISTS centros(id INTEGER PRIMARY KEY, nombre TEXT UNIQUE NOT NULL, activo INTEGER DEFAULT 1); INSERT OR IGNORE INTO centros(nombre) SELECT DISTINCT centro FROM firmas WHERE centro IS NOT NULL AND centro<>'';'''); db().commit()
 def audit(action, detail):
     db().execute('INSERT INTO historial(fecha,actor,accion,detalle) VALUES(?,?,?,?)',(datetime.now().isoformat(timespec='seconds'),g.user['login'] if g.user else 'Sistema',action,detail)); db().commit()
 @app.before_request
@@ -80,7 +81,7 @@ def home():
 @app.route('/firmas')
 @guard()
 def firmas():
-    q=request.args.get('q','').lower(); estado=request.args.get('estado',''); centro=request.args.get('centro',''); rs=records(); centros=sorted({r['centro'] for r in rs if r['centro']}); rs=[r for r in rs if (not q or any(q in str(r[k]).lower() for k in ('usuario','cedula','solicitud','centro'))) and (not estado or r['estado']==estado) and (not centro or r['centro']==centro)]; return render_template('firmas.html',rows=rs,centros=centros)
+    centros=[r['nombre'] for r in db().execute('SELECT nombre FROM centros ORDER BY nombre')]; return render_template('firmas.html',rows=records(),centros=centros)
 @app.route('/firmas/nueva',methods=['GET','POST'])
 @app.route('/firmas/<int:id>/editar',methods=['GET','POST'])
 @guard()
@@ -99,6 +100,9 @@ def edit(id=None):
             if r['estado']=='Activa' and not(a and b): errors.append('Una firma activa requiere ambas fechas.')
         except ValueError: errors.append('Fecha inválida.')
         if r['estado']=='Revocada' and not r['revocacion']: errors.append('Ingrese el código de revocación.')
+        activos=[x['nombre'] for x in db().execute('SELECT nombre FROM centros WHERE activo=1')]
+        if r['tipo'] and r['tipo'] not in TIPOS_FIRMA: errors.append('Seleccione un tipo de firma válido.')
+        if r['centro'] and r['centro'] not in activos and r['centro']!=old.get('centro'): errors.append('Seleccione un centro de trabajo activo.')
         pdf=request.files.get('pdf'); has_pdf=bool(pdf and pdf.filename)
         if has_pdf and not es_pdf(pdf): errors.append('El certificado debe ser un archivo PDF válido.')
         if not id and not has_pdf: errors.append('Adjunte el certificado en PDF.')
@@ -111,7 +115,9 @@ def edit(id=None):
             if has_pdf: guardar_version(fid,pdf,r); detail+=' + nueva versión PDF'
             audit('Edición' if id else 'Radicación',detail); flash('Registro guardado.'); return redirect(url_for('firmas'))
     versiones=db().execute('SELECT * FROM certificados_archivo WHERE firma_id=? ORDER BY id DESC',(id,)).fetchall() if id else []
-    return render_template('edit.html',r=r,id=id,versiones=versiones)
+    centros_act=[x['nombre'] for x in db().execute('SELECT nombre FROM centros WHERE activo=1 ORDER BY nombre')]
+    if r.get('centro') and r['centro'] not in centros_act: centros_act.append(r['centro'])
+    return render_template('edit.html',r=r,id=id,versiones=versiones,tipos=TIPOS_FIRMA,centros_act=centros_act)
 def es_pdf(f):
     ok=f.filename.lower().endswith('.pdf') and f.stream.read(5)==b'%PDF-'; f.stream.seek(0); return ok
 def guardar_version(fid,pdf,r):
@@ -222,6 +228,48 @@ def password():
         else:
             db().execute('UPDATE usuarios SET password=? WHERE id=?',(generate_password_hash(nueva),g.user['id'])); db().commit(); audit('Cambio de contraseña','Cuenta propia'); flash('Contraseña actualizada.'); return redirect(url_for('home'))
     return render_template('password.html')
+@app.route('/centros',methods=['GET','POST'])
+@guard('Auditor')
+def centros():
+    if request.method=='POST':
+        nombre=request.form.get('nombre','').strip()
+        if not nombre: flash('Ingrese el nombre del centro de trabajo.','error')
+        else:
+            try: db().execute('INSERT INTO centros(nombre) VALUES(?)',(nombre,)); db().commit(); audit('Alta de centro',nombre); flash('Centro creado.')
+            except sqlite3.IntegrityError: flash('Ya existe un centro con ese nombre.','error')
+    rows=db().execute('SELECT c.*, (SELECT COUNT(*) FROM firmas f WHERE f.centro=c.nombre) AS usos FROM centros c ORDER BY c.nombre').fetchall()
+    return render_template('centros.html',rows=rows)
+@app.route('/centros/<int:id>/editar',methods=['GET','POST'])
+@guard('Auditor')
+def centro_edit(id):
+    c=db().execute('SELECT * FROM centros WHERE id=?',(id,)).fetchone()
+    if not c: abort(404)
+    if request.method=='POST':
+        nombre=request.form.get('nombre','').strip()
+        if not nombre: flash('Ingrese el nombre del centro de trabajo.','error')
+        else:
+            try:
+                db().execute('UPDATE centros SET nombre=? WHERE id=?',(nombre,id))
+                if nombre!=c['nombre']: db().execute('UPDATE firmas SET centro=? WHERE centro=?',(nombre,c['nombre']))
+                db().commit(); audit('Edición de centro',f"{c['nombre']} → {nombre}"); flash('Centro actualizado.'); return redirect(url_for('centros'))
+            except sqlite3.IntegrityError: flash('Ya existe un centro con ese nombre.','error')
+    return render_template('centro_edit.html',c=c)
+@app.post('/centros/<int:id>/estado')
+@guard('Auditor')
+def centro_estado(id):
+    c=db().execute('SELECT * FROM centros WHERE id=?',(id,)).fetchone()
+    if not c: abort(404)
+    db().execute('UPDATE centros SET activo=1-activo WHERE id=?',(id,)); db().commit(); audit('Cambio de estado de centro',f"{c['nombre']}: {'deshabilitado' if c['activo'] else 'habilitado'}"); flash('Estado del centro actualizado.')
+    return redirect(url_for('centros'))
+@app.post('/centros/<int:id>/eliminar')
+@guard('Auditor')
+def centro_delete(id):
+    c=db().execute('SELECT * FROM centros WHERE id=?',(id,)).fetchone()
+    if not c: abort(404)
+    usos=db().execute('SELECT COUNT(*) FROM firmas WHERE centro=?',(c['nombre'],)).fetchone()[0]
+    if usos: flash(f'No se puede eliminar: {usos} certificado(s) usan este centro. Deshabilítelo en su lugar.','error')
+    else: db().execute('DELETE FROM centros WHERE id=?',(id,)); db().commit(); audit('Eliminación de centro',c['nombre']); flash('Centro eliminado.')
+    return redirect(url_for('centros'))
 @app.route('/historial')
 @guard('Auditor')
 def history(): return render_template('history.html',rows=db().execute('SELECT * FROM historial ORDER BY id DESC LIMIT 1000').fetchall())

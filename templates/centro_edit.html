@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block content %}
+<header><div><p class="eyebrow">ADMINISTRACIÓN</p><h1>Editar centro de trabajo</h1></div><a href="{{url_for('centros')}}">Volver a centros</a></header>
+<section class="panel"><form method="post" class="inline-form"><input type="hidden" name="csrf" value="{{csrf}}">
+<fieldset class="campo"><legend>Nombre del centro <b class="req">*</b></legend><input name="nombre" value="{{c.nombre}}" required autocomplete="off"></fieldset>
+<button>Guardar cambios</button></form>
+<p class="muted">Al cambiar el nombre, los certificados que usan este centro se actualizan automáticamente.</p></section>
+{% endblock %}

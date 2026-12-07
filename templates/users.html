@@ -7,13 +7,15 @@
 <fieldset class="campo"><legend>Contraseña inicial <b class="req">*</b></legend><input name="password" type="password" minlength="12" required></fieldset>
 <fieldset class="campo"><legend>Perfil <b class="req">*</b></legend><select name="rol">{% for r in roles %}<option>{{r}}</option>{% endfor %}</select></fieldset>
 </div><button>Crear usuario</button></form></section>
-<section class="panel"><div class="scroll"><table><thead><tr><th>Usuario</th><th>Perfil</th><th>Acceso</th><th>Acciones</th></tr></thead><tbody>
-{% for u in rows %}<tr><td><strong>{{u.login}}</strong>{% if u.id==me.id %}<small>Usted</small>{% endif %}</td><td>{{u.rol}}</td><td><span class="pill {{'Vigente' if u.activo else 'Vencida'}}">{{'Habilitado' if u.activo else 'Bloqueado'}}</span></td>
+<section class="panel">
+<form class="filters" data-lista="lst-usuarios"><input name="q" placeholder="Buscar usuario o perfil" autocomplete="off"></form>
+<div class="listado" id="lst-usuarios"><div class="scroll"><table><thead><tr><th>Usuario</th><th>Perfil</th><th>Acceso</th><th>Acciones</th></tr></thead><tbody>
+{% for u in rows %}<tr data-buscar="{{ (u.login~' '~u.rol)|lower }}"><td><strong>{{u.login}}</strong>{% if u.id==me.id %}<small>Usted</small>{% endif %}</td><td>{{u.rol}}</td><td><span class="pill {{'Vigente' if u.activo else 'Vencida'}}">{{'Habilitado' if u.activo else 'Bloqueado'}}</span></td>
 <td class="acciones"><a class="btn secondary" href="{{url_for('user_edit',id=u.id)}}">Editar</a>
 {% if u.id!=me.id %}
 <form method="post" action="{{url_for('toggle',id=u.id)}}"><input type="hidden" name="csrf" value="{{csrf}}"><button class="secondary">{{'Bloquear' if u.activo else 'Habilitar'}}</button></form>
 <form method="post" action="{{url_for('user_delete',id=u.id)}}" data-confirmar="¿Eliminar la cuenta {{u.login}}? Esta acción no se puede deshacer."><input type="hidden" name="csrf" value="{{csrf}}"><button class="danger">Eliminar</button></form>
 {% endif %}</td></tr>
-{% else %}<tr><td colspan="4" class="empty">No hay usuarios registrados.</td></tr>{% endfor %}
-</tbody></table></div></section>
+{% else %}<tr class="vacio"><td colspan="4" class="empty">No hay usuarios registrados.</td></tr>{% endfor %}
+</tbody></table></div>{% include '_pager.html' %}</div></section>
 {% endblock %}

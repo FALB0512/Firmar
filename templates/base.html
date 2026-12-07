@@ -9,6 +9,7 @@
     {% if me.rol=='Auditor' %}
     <div class="navlabel">ADMINISTRACIÓN</div>
     <a class="{{'on' if request.endpoint in ('users','user_edit')}}" href="{{url_for('users')}}">{{ icono('usuarios') }}Usuarios</a>
+    <a class="{{'on' if request.endpoint in ('centros','centro_edit')}}" href="{{url_for('centros')}}">{{ icono('centros') }}Centros de trabajo</a>
     <a class="{{'on' if request.endpoint=='archivados'}}" href="{{url_for('archivados')}}">{{ icono('archivados') }}Archivados</a>
     <a class="{{'on' if request.endpoint=='history'}}" href="{{url_for('history')}}">{{ icono('auditoria') }}Auditoría</a>
     {% endif %}
@@ -44,6 +45,43 @@
   document.getElementById('modal-si').onclick=()=>{const f=pendiente; cerrar(); if(f) f.submit();};
   m.addEventListener('click',e=>{ if(e.target===m) cerrar(); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!m.hidden) cerrar(); });
+})();
+</script>
+<script>
+(function(){
+  document.querySelectorAll('.listado').forEach(function(cont){
+    const forms=document.querySelectorAll('form[data-lista="'+cont.id+'"]');
+    const pager=cont.querySelector('.pager'); if(!pager) return;
+    const tam=pager.querySelector('.tam-sel'), ant=pager.querySelector('.ant'), sig=pager.querySelector('.sig'), info=pager.querySelector('.info');
+    const vacio=cont.querySelector('tr.vacio');
+    const filas=()=>[...cont.querySelectorAll('tbody tr[data-buscar]')];
+    let pag=1;
+    const valores=()=>{const v={}; forms.forEach(f=>new FormData(f).forEach((x,k)=>v[k]=String(x).trim().toLowerCase())); return v;};
+    function render(reiniciar){
+      if(reiniciar) pag=1;
+      const v=valores(), todas=filas();
+      const vis=todas.filter(tr=>{
+        if(v.q && !tr.dataset.buscar.includes(v.q)) return false;
+        return ['estado','centro'].every(k=>!v[k] || (tr.dataset[k]||'')===v[k]);
+      });
+      const n=+tam.value, paginas=Math.max(1,Math.ceil(vis.length/n));
+      pag=Math.min(pag,paginas);
+      todas.forEach(tr=>tr.hidden=true);
+      vis.slice((pag-1)*n,pag*n).forEach(tr=>tr.hidden=false);
+      if(vacio) vacio.hidden=vis.length>0;
+      info.textContent=vis.length+' registro(s) · página '+pag+' de '+paginas;
+      ant.disabled=pag<=1; sig.disabled=pag>=paginas;
+    }
+    forms.forEach(f=>{
+      f.addEventListener('input',()=>render(true));
+      f.addEventListener('change',()=>render(true));
+      f.addEventListener('submit',e=>e.preventDefault());
+    });
+    ant.onclick=()=>{pag--; render(false);};
+    sig.onclick=()=>{pag++; render(false);};
+    tam.onchange=()=>render(true);
+    render(true);
+  });
 })();
 </script>
 </body></html>

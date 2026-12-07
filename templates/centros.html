@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% block content %}
+<header><div><p class="eyebrow">ADMINISTRACIÓN</p><h1>Centros de trabajo</h1></div></header>
+<section class="panel"><h2>Crear centro</h2>
+<form method="post" class="inline-form"><input type="hidden" name="csrf" value="{{csrf}}">
+<fieldset class="campo"><legend>Nombre del centro <b class="req">*</b></legend><input name="nombre" required autocomplete="off"></fieldset>
+<button>Crear centro</button></form></section>
+<section class="panel">
+<form class="filters" data-lista="lst-centros"><input name="q" placeholder="Buscar centro de trabajo" autocomplete="off"><select name="estado"><option value="">Todos</option><option value="habilitado">Habilitados</option><option value="deshabilitado">Deshabilitados</option></select></form>
+<div class="listado" id="lst-centros"><div class="scroll"><table><thead><tr><th>Centro de trabajo</th><th>Estado</th><th>Certificados</th><th>Acciones</th></tr></thead><tbody>
+{% for c in rows %}<tr data-buscar="{{ c.nombre|lower }}" data-estado="{{ 'habilitado' if c.activo else 'deshabilitado' }}"><td><strong>{{c.nombre}}</strong></td><td><span class="pill {{'Vigente' if c.activo else 'Vencida'}}">{{'Habilitado' if c.activo else 'Deshabilitado'}}</span></td><td>{{c.usos}}</td>
+<td class="acciones"><a class="btn secondary" href="{{url_for('centro_edit',id=c.id)}}">Editar</a>
+<form method="post" action="{{url_for('centro_estado',id=c.id)}}"><input type="hidden" name="csrf" value="{{csrf}}"><button class="secondary">{{'Deshabilitar' if c.activo else 'Habilitar'}}</button></form>
+<form method="post" action="{{url_for('centro_delete',id=c.id)}}" data-confirmar="¿Eliminar el centro {{c.nombre}}? Solo es posible si ningún certificado lo usa."><input type="hidden" name="csrf" value="{{csrf}}"><button class="danger">Eliminar</button></form></td></tr>
+{% else %}<tr class="vacio"><td colspan="4" class="empty">No hay centros de trabajo registrados.</td></tr>{% endfor %}
+</tbody></table></div>{% include '_pager.html' %}</div></section>
+{% endblock %}

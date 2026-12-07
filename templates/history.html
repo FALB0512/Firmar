@@ -1,1 +1,9 @@
-{% extends 'base.html' %}{% block content %}<header><div><p class="eyebrow">TRAZABILIDAD</p><h1>Historial de auditoría</h1></div></header><section class="panel"><div class="scroll"><table><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr>{% for r in rows %}<tr><td>{{r.fecha}}</td><td>{{r.actor}}</td><td>{{r.accion}}</td><td>{{r.detalle}}</td></tr>{% endfor %}</table></div></section>{% endblock %}
+{% extends 'base.html' %}{% block content %}
+<header><div><p class="eyebrow">TRAZABILIDAD</p><h1>Historial de auditoría</h1></div></header>
+<section class="panel">
+<form class="filters" data-lista="lst-historial"><input name="q" placeholder="Buscar usuario, acción o detalle" autocomplete="off"></form>
+<div class="listado" id="lst-historial"><div class="scroll"><table><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>
+{% for r in rows %}<tr data-buscar="{{ ((r.fecha or '')~' '~(r.actor or '')~' '~(r.accion or '')~' '~(r.detalle or ''))|lower }}"><td>{{r.fecha}}</td><td>{{r.actor}}</td><td>{{r.accion}}</td><td>{{r.detalle}}</td></tr>
+{% else %}<tr class="vacio"><td colspan="4" class="empty">No hay movimientos registrados.</td></tr>{% endfor %}
+</tbody></table></div>{% include '_pager.html' %}</div></section>
+{% endblock %}
