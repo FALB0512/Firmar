@@ -8,7 +8,8 @@
 <td>{{ (r.rev_fecha or '—')|replace('T',' ') }}</td>
 <td class="acciones">{% set info = {'usuario':r.usuario,'cargo':r.cargo,'centro':r.centro,'tipo':r.tipo,'cedula':r.cedula,'inicio':r.inicio,'fin':r.fin,'estado':r.estado,'solicitud':r.solicitud,'revocacion':r.revocacion,'plataforma':r.plataforma,'motivo':r.rev_motivo,'obs':r.rev_obs,'fecha':r.rev_fecha,'pdf':url_for('ver_pdf',id=r.id) if r.tiene_pdf else none} %}<button type="button" class="btn" data-ver='{{ info|tojson }}'>Ver</button>{% if r.tiene_pdf %}<a class="btn secondary" href="{{url_for('ver_pdf',id=r.id,descargar=1)}}">Descargar</a>{% endif %}
 {% if r.revocado %}<a class="btn secondary" href="{{url_for('ver_revocacion',fid=r.id)}}" target="_blank">Solicitud</a>{% else %}
-<form method="post" action="{{url_for('restore',id=r.id)}}" data-confirmar="¿Restaurar este registro a las listas?"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn secondary">Restaurar</button></form>{% endif %}</td></tr>
+<form method="post" action="{{url_for('restore',id=r.id)}}" data-confirmar="¿Restaurar este registro a las listas?"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn secondary">Restaurar</button></form>{% endif %}
+<form method="post" action="{{url_for('eliminar_archivado',id=r.id)}}" data-confirmar="¿Eliminar definitivamente este registro, sus PDF y su solicitud de revocación? No se puede deshacer."><input type="hidden" name="csrf" value="{{csrf}}"><button class="danger">Eliminar</button></form></td></tr>
 {% else %}<tr class="vacio"><td colspan="6" class="empty">No hay registros archivados.</td></tr>{% endfor %}
 </tbody></table></div>{% include '_pager.html' %}</div></section>
 <div class="modal" id="modal-ver" hidden><div class="caja ver-caja" role="dialog" aria-modal="true" aria-labelledby="ver-titulo">

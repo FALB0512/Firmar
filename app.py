@@ -191,6 +191,20 @@ def restore(id):
     if db().execute('SELECT 1 FROM revocaciones WHERE firma_id=?',(id,)).fetchone(): flash('Los certificados revocados no se pueden restaurar.','error'); return redirect(url_for('archivados'))
     db().execute('UPDATE firmas SET archivado=0 WHERE id=?',(id,)); audit('Restauración',f'Registro {id}'); flash('Registro restaurado.')
     return redirect(url_for('archivados'))
+@app.post('/archivados/<int:id>/eliminar')
+@guard('Auditor','Administrador')
+def eliminar_archivado(id):
+    f=db().execute('SELECT usuario FROM firmas WHERE id=? AND archivado=1',(id,)).fetchone()
+    if not f: abort(404)
+    archivos=[v['archivo'] for v in db().execute('SELECT archivo FROM certificados_archivo WHERE firma_id=?',(id,))]
+    revs=[v['archivo'] for v in db().execute('SELECT archivo FROM revocaciones WHERE firma_id=?',(id,))]
+    db().execute('DELETE FROM certificados_archivo WHERE firma_id=?',(id,)); db().execute('DELETE FROM revocaciones WHERE firma_id=?',(id,)); db().execute('DELETE FROM firmas WHERE id=?',(id,)); db().commit()
+    for carpeta,lista in ((CERT_DIR,archivos),(REV_DIR,revs)):
+        for a in lista:
+            try: os.remove(os.path.join(carpeta,a))
+            except FileNotFoundError: pass
+    audit('Eliminación de certificado',f"Registro {id}: {f['usuario']}, {len(archivos)} versiones, {len(revs)} solicitudes de revocación (desde Archivados)"); flash('Registro eliminado definitivamente.')
+    return redirect(url_for('archivados'))
 @app.route('/exportar')
 @guard('Auditor','Administrador')
 def export():
