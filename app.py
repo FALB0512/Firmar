@@ -121,7 +121,6 @@ def edit(id=None):
         pdf=request.files.get('pdf'); has_pdf=bool(pdf and pdf.filename)
         if has_pdf and not es_pdf(pdf): errors.append('El certificado debe ser un archivo PDF válido.')
         if has_pdf and id and r['fin'] and r['fin']>=date.today().isoformat(): errors.append(f"No se puede subir una nueva versión mientras el certificado esté vigente (vence el {r['fin']}). Podrá cargarla después de esa fecha.")
-        if not id and not has_pdf: errors.append('Adjunte el certificado en PDF.')
         if errors:
             for e in errors: flash(e,'error')
         else:
