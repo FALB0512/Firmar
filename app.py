@@ -192,7 +192,7 @@ def restore(id):
     db().execute('UPDATE firmas SET archivado=0 WHERE id=?',(id,)); audit('Restauración',f'Registro {id}'); flash('Registro restaurado.')
     return redirect(url_for('archivados'))
 @app.post('/archivados/<int:id>/eliminar')
-@guard('Auditor','Administrador')
+@guard('Auditor')
 def eliminar_archivado(id):
     f=db().execute('SELECT usuario FROM firmas WHERE id=? AND archivado=1',(id,)).fetchone()
     if not f: abort(404)
